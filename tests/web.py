@@ -63,22 +63,58 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         g = new(l); missing = g.evaluate("[...document.querySelectorAll('[data-t]')].filter(e=>!e.textContent.trim()).map(e=>e.dataset.t).concat(Object.keys(I18N.en).filter(k=>!(k in I18N[lang])))")
         ok('language ' + code, g.evaluate('lang') == code and g.locator('.phrase').count() == PHRASES and not missing, missing)
     for w, h in [(320, 640), (360, 780), (800, 360), (820, 1180), (1440, 800)]:
-        g = new(w=w, h=h); ok(f'fits {w}x{h}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&['speak','stop','call'].every(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.height>=44&&r.right<=innerWidth})"))
+        g = new(w=w, h=h); ok(f'fits {w}x{h}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&['speak','call'].every(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.height>=44&&r.right<=innerWidth})"))
 
     g = new(); g.evaluate("window.said=[];speechSynthesis.speak=u=>said.push(u.text);0"); g.fill('#text', 'Good morning'); g.click('#speak'); ok('speaks', g.evaluate("said.join('')") == 'Good morning'); ok('keeps history', g.evaluate('recent[0]') == 'Good morning')
     g.click('#call'); g.click('#call'); g.wait_for_timeout(300); ok('call rings and survives a double tap', g.evaluate('!!ringing&&!siren.paused')); g.wait_for_timeout(900); g.click('#call'); ok('call stops', g.evaluate('!ringing&&siren.paused'))
     g.evaluate("addPhrase('My own phrase')"); g.reload(); g.wait_for_timeout(300); ok('phrases stay after closing', g.evaluate("phrases.some(p=>p.text==='My own phrase')"))
     g.evaluate("addPhrase('<img src=x onerror=window.hacked=1>')"); g.wait_for_timeout(200); ok('text never becomes code', not g.evaluate('window.hacked'))
 
-    g.evaluate("openTab('settings')"); ok('external options stay folded', not g.is_visible('#extBox') and g.is_visible('#deviceVoice') and g.is_visible('#testDevice #test'))
+    g.evaluate("openTab('settings');openSub('voice')"); ok('external options stay folded', not g.is_visible('#extBox') and g.is_visible('#deviceVoice') and g.is_visible('#testDevice #test'))
     g.select_option('#source', 'eleven'); ok('external options open', g.is_visible('#extBox') and not g.is_visible('#deviceVoice')); g.fill('#apiKey', 'sk_test'); g.click('#connect'); g.wait_for_timeout(400); ok('connects', g.evaluate("load('apiKey')") == 'sk_test'); ok('test button goes with the voice', g.is_visible('#testExt #test'))
     g.click('#prepare'); g.click('#prepare'); g.wait_for_timeout(300); ok('does not spend credits without a yes', not spent)
+    g.evaluate("closeSub();openSub('backup')")
     with g.expect_download() as d: g.click('#exportCopy')
     full = os.path.join(tmp, 'full.json'); d.value.save_as(full); g.uncheck('#copyAll')
     with g.expect_download() as d: g.click('#exportCopy')
     ok('copy without private data', 'sk_test' not in open(d.value.path()).read())
     n = new(); n.set_input_files('#copyFile', full); n.wait_for_timeout(700); ok('copy restores phrases and history', n.evaluate("phrases.some(p=>p.text==='My own phrase')&&recent[0]==='Good morning'")); ok('key waits for a yes', n.evaluate("!load('apiKey','')&&!$('useKey').hidden"))
     n = new(); restore(n, {'phrases': [{'id': 'x', 'text': 'Help me'}], 'recordings': [{'id': 'x', 'text': 'Help me', 'audio': AUDIO}]}); ok('a copy does not change audio in silence', n.evaluate("!recordings.size&&!$('replace').hidden"))
+
+    # One button to speak and stop; what is said stays on screen
+    TALK = "(()=>{const s={speaking:false,pending:false,getVoices:()=>[],cancel(){s.speaking=false},speak(u){window.said.push(u.text);s.speaking=true;window.end=()=>{s.speaking=false;u.onend&&u.onend()}}};window.said=[];Object.defineProperty(window,'speechSynthesis',{value:s});window.SpeechSynthesisUtterance=class{constructor(t){this.text=t}}})()"
+    g = new(script=TALK); value, label = (lambda: g.input_value('#text')), (lambda: g.inner_text('#speak')); ok('field is tall', g.evaluate("$('text').offsetHeight") >= 120)
+    ok('call on the left, speak on the right', g.evaluate("$('call').getBoundingClientRect().right<=$('speak').getBoundingClientRect().left"))
+    g.fill('#text', 'I want tea'); g.click('#speak'); ok('text stays while speaking, and the button stops', value() == 'I want tea' and 'Stop' in label() and g.evaluate("$('text').classList.contains('said')")); g.click('#speak'); ok('a double tap does not stop', g.evaluate('speechSynthesis.speaking'))
+    g.wait_for_timeout(750); g.click('#speak'); ok('stops', not g.evaluate('speechSynthesis.speaking') and 'Speak' in label() and value() == 'I want tea'); g.click('#speak'); ok('a double tap on stop does not speak', g.evaluate('said.length') == 1)
+    g.wait_for_timeout(750); g.click('#speak'); ok('speaks the same text again', g.evaluate('said.length') == 2); g.evaluate('end()'); g.wait_for_timeout(400); ok('button goes back when it ends', 'Speak' in label())
+    g.click('#text'); g.wait_for_timeout(50); g.keyboard.type('New'); ok('typing starts a new text', value() == 'New'); g.click('#repeat'); ok('repeat covers a draft without losing it', g.inner_text('#saying') == 'I want tea' and value() == 'New'); g.evaluate('end()'); ok('and the draft comes back', not g.is_visible('#saying') and value() == 'New')
+    g.fill('#text', ''); g.click('.phrase >> nth=0'); ok('a tapped phrase shows', value() == g.evaluate('recent[0]')); g.reload(); g.wait_for_timeout(300); ok('and is not kept as a draft', value() == '')
+
+    # Language button
+    g = new(); y = "$('langNow').getBoundingClientRect().top<$('phrases').getBoundingClientRect().top"; ok('language on top on the first visit', g.evaluate(y)); g.click('#langNow'); ok('four languages, each with its own name', g.locator('#langList button').all_inner_texts() == ['English', 'Português', 'Español', '简体中文'], g.locator('#langList button').all_inner_texts())
+    g.click('#langList button >> nth=1'); ok('changes the language', g.evaluate('lang') == 'pt' and 'Falar' in g.inner_text('#speak')); g.reload(); g.wait_for_timeout(300); ok('then it goes to the end', g.evaluate('lang') == 'pt' and not g.evaluate(y)); g.evaluate("$('lock').click()"); ok('hidden when locked', not g.is_visible('#langNow'))
+
+    # History: one sentence can be deleted alone
+    g = new(script=TALK); g.evaluate("for(const x of ['One','Private','Three']){say(x);remember(x)};hush();keepSaid('Private')"); g.click('nav [data-tab=history]'); ok('actions are folded', g.locator('.actions').count() == 0)
+    g.click('.item:has-text("Private") .more'); ok('actions have names', g.locator('.actions button').all_inner_texts() == ['✎ Edit', '➤ Send', '＋ Save as a phrase', '✕ Delete'], g.locator('.actions button').all_inner_texts())
+    g.click('.actions .danger'); ok('deletes only that one, everywhere', g.evaluate("recent.join()==='Three,One'&&!JSON.stringify({...localStorage}).includes('Private')&&!$('text').value") and 'Private' not in g.inner_text('body')); g.click('#undo'); ok('and it can come back', g.evaluate("recent.join()") == 'Three,Private,One')
+
+    # Languages do not mix: neither the history nor the recordings
+    g.evaluate("putRecording(phrases.find(p=>p.k==='no').id,'No',new Blob(['en'],{type:'audio/wav'})).then(readRecordings).then(()=>setLang('es'))"); g.wait_for_timeout(200)
+    ok('each language has its own history', g.evaluate("recent.length===0&&!$('otherLangs').hidden") and g.is_disabled('#clearHistory') is False); ok('a recording is not used in another language', g.evaluate("phrases.every(p=>!p.k||p.text===I18N.es.phraseSet[p.k])&&!phraseWithRecording('No')"))
+    g.evaluate("tidy().then(()=>{remember('Hola');return makeCopy(true)}).then(([f])=>f.text()).then(x=>{window.copy=x})"); g.wait_for_timeout(400); ok('the recording kept aside does not become a phrase', g.evaluate('phrases.length') == PHRASES)
+    g.evaluate("setLang('en')"); ok('and both come back', g.evaluate("recent.join()==='Three,Private,One'&&!!phraseWithRecording('No')"))
+    n = new('es-MX'); restore(n, json.loads(g.evaluate('copy'))); ok('a copy keeps the languages apart', n.evaluate("recent.join()==='Hola'&&!phraseWithRecording('No')")); n.evaluate("setLang('en')"); ok('and restores the recording of the other language', n.evaluate("recent.join()==='Three,Private,One'&&!!phraseWithRecording('No')"))
+
+    # Settings: a short menu with pages
+    g = new(user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'); g.click('nav [data-tab=settings]'); ok('installing comes first', g.evaluate("$('install').getBoundingClientRect().top<document.querySelector('[data-sub=guide]').getBoundingClientRect().top")); g.click('#install'); ok('and shows the steps', g.locator('#installSteps li').count() == 3 and g.is_visible('#installSteps'))
+    g.click('#subBack'); g.wait_for_timeout(100)
+    for x in ('guide', 'voice', 'call', 'backup', 'privacy', 'contact'): g.click(f'[data-sub={x}]'); ok('page ' + x, g.is_visible('#sub-' + x) and not g.is_visible('#menu') and bool(g.inner_text('#subTitle'))); g.go_back(); g.wait_for_timeout(80); ok('and back', g.is_visible('#menu'))
+    g.click('[data-sub=voice]'); g.click('nav [data-tab=phrases]'); g.wait_for_timeout(80); g.click('nav [data-tab=settings]'); ok('the tab opens at the menu', g.is_visible('#menu') and not g.is_visible('#sub-voice'))
+    for w in (320, 360, 820):
+        for size in ('', 'xlarge'):
+            g.set_viewport_size({'width': w, 'height': 780}); g.evaluate(f"document.documentElement.dataset.size='{size}'"); ok(f'settings fit {w} {size}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.line')].every(b=>b.scrollWidth<=b.clientWidth+1)"))
 
     # Ready-made phrases that come in a new version
     old = "if(!localStorage.ss_tags){localStorage.ss_tags=0;localStorage.ss_phrases=JSON.stringify([%s].map((k,i)=>({id:'p'+i,text:{%s}[k],tag:k==='love'?'talk':['help','pain','breath'].includes(k)?'urgent':['yes','no','wait','thanks','please'].includes(k)?'answers':'needs',k})))}"
@@ -91,7 +127,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     n = new(script=INSTALLED, user_agent=IPHONE); ok('iPhone: starts with a normal voice', n.evaluate("$('deviceVoice').selectedOptions[0].text") == 'Samantha')
     n.evaluate("save('source','eleven');save('apiKey','sk_test');save('extVoice','v')"); n.reload(); n.wait_for_timeout(300); n.context.route('https://api.elevenlabs.io/**', lambda r: r.abort())
     n.fill('#text', 'I am here'); n.click('#speak'); n.wait_for_timeout(600); ok('iPhone: speaks when ElevenLabs fails', n.evaluate("heard.join()") == 'I am here', n.evaluate('heard'))
-    n.evaluate("openTab('settings')"); n.click('#exportCopy'); n.wait_for_timeout(500); ok('iPhone: the copy waits for a tap', n.is_visible('#keepCopy') and not n.evaluate('shared.length')); n.click('#keepCopy'); n.wait_for_timeout(200)
+    n.evaluate("openTab('settings');openSub('backup')"); n.click('#exportCopy'); n.wait_for_timeout(500); ok('iPhone: the copy waits for a tap', n.is_visible('#keepCopy') and not n.evaluate('shared.length')); n.click('#keepCopy'); n.wait_for_timeout(200)
     ok('iPhone: the copy goes through the share sheet', n.evaluate("shared.length===1&&/^speakstill-.*json$/.test(shared[0])") and not n.is_visible('#keepCopy'))
     n.evaluate("putRecording('r','Hi',new Blob(['1'],{type:'audio/wav'})).then(()=>{phrases.push({id:'r',text:'Hi',tag:''});return readRecordings()}).then(()=>openSend('Hi'))"); n.wait_for_timeout(300); ok('iPhone: audio is only shared', n.is_visible('#share') and not n.is_visible('#download'))
     n.evaluate("Object.defineProperty(navigator,'share',{value:async()=>{throw new Error('x')},configurable:true});0"); n.click('#share'); n.wait_for_timeout(100); ok('iPhone: if sharing fails, saving is offered', n.is_visible('#download'))

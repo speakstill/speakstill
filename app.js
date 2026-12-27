@@ -58,6 +58,12 @@ if (!Array.isArray(phrases)) phrases = starters();
 save('offered', offered);
 save('tags', tags); save('phrases', phrases);
 let trashed = loadList('trashed'), recent = loadList('recent'), filter = load('filter', '');
+/* Each language has its own history: a sentence in Portuguese must not be read by an English voice. `recent` is the one of the language in use */
+const isList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()) : [];
+const pickLangs = o => Object.fromEntries(Object.keys(I18N).map(l => [l, isList(o?.[l])]).filter(([, v]) => v.length));
+let recentOther = pickLangs(load('recentOther', {}));
+/* A ready-made phrase can have one recording in each language. The one in use is under its id, and "ids" keeps those of the other languages */
+const idsOf = p => [p.id, ...Object.values(p.ids || {})];
 const tagOf = id => tags.find(x => x.id === id);
 const tagLabel = x => (x.emoji + ' ' + x.name).trim();
 const guessTag = s => tagOf(hint(s)?.[2] || 'talk')?.id || '';
@@ -67,11 +73,19 @@ const iconOf = p => (p.k && p.text === I18N[lang].phraseSet[p.k] && STARTER_ICON
 const inOrder = () => [...tags.flatMap(x => phrases.filter(p => p.tag === x.id)), ...phrases.filter(p => !tagOf(p.tag))];
 
 function setLang(next) {
-  const old = I18N[lang]; lang = next; save('lang', next);
+  const before = lang, old = I18N[lang]; lang = next; save('lang', next);
   /* Starter phrases and tags that were never edited follow the language; anything personal stays as it is */
-  for (const p of phrases) if (p.k && p.text === old.phraseSet[p.k] && !recordings.has(p.id)) p.text = I18N[lang].phraseSet[p.k];
+  for (const p of [...phrases, ...trashed]) {
+    const from = p.k && [before, ...Object.keys(I18N)].find(l => I18N[l].phraseSet[p.k] === p.text); if (!from || from === next) continue;
+    if (recordings.has(p.id) || p.ids) { p.ids = {...p.ids, [from]: p.id}; p.id = p.ids[next] || newId() }
+    p.text = I18N[next].phraseSet[p.k];
+  }
+  if (next !== before) {
+    recentOther[before] = recent; recent = recentOther[next] || []; delete recentOther[next]; save('recentOther', recentOther); save('recent', recent);
+    if (saidText) { if (lastText === saidText) { lastText = ''; save('lastText', '') } setText('') }
+  }
   for (const x of tags) if (x.k && x.name === old.tagSet[x.k]) x.name = I18N[lang].tagSet[x.k];
-  save('phrases', phrases); save('tags', tags);
+  save('phrases', phrases); save('trashed', trashed); save('tags', tags);
   /* The external voices follow too. A cloned or created voice is personal, so it is never replaced */
   save('voiceLang', null); const voices = loadList('extVoices'), mine = voices.find(v => v.id === load('extVoice', '')), ready = voices.filter(v => !v.own);
   if (mine && !mine.own && !mine.langs?.includes(next)) { const other = ready.find(v => v.langs?.[0] === next) || ready.find(v => v.langs?.includes(next)); if (other) save('extVoice', other.id) }
@@ -134,20 +148,20 @@ async function putCached(k, blob) {
   });
 }
 /* The key of each saved audio contains its sentence. Only those of saved phrases stay */
-async function forgetSpoken() {
-  const keep = new Set(phrases.map(p => p.text.trim()));
+async function forgetSpoken(only) {
+  const keep = new Set(phrases.flatMap(p => [p.text.trim(), ...(p.k ? Object.values(I18N).map(l => l.phraseSet[p.k]) : [])]));
   await db(['cache', 'usage'], 'readwrite', async (c, u) => {
-    for (const k of await done(c.getAllKeys())) if (!keep.has(k.split('|').slice(3).join('|'))) { c.delete(k); u.delete(k) }
+    for (const k of await done(c.getAllKeys())) { const x = k.split('|').slice(3).join('|'); if (!keep.has(x) && (only === undefined || x === only)) { c.delete(k); u.delete(k) } }
   });
 }
 const clearStores = (...names) => db(names, 'readwrite', (...stores) => { for (const s of stores) s.clear() });
 async function tidy() {
   await readRecordings();
   const limit = Date.now() - 30 * 864e5;
-  for (const x of trashed.filter(x => x.when < limit)) await removeRecording(x.id);
+  for (const x of trashed.filter(x => x.when < limit)) for (const id of idsOf(x)) await removeRecording(id);
   trashed = trashed.filter(x => x.when >= limit); save('trashed', trashed);
   /* A recording without its phrase: recreate the phrase instead of losing the recording */
-  for (const [id, text] of recordings) if (!phrases.some(p => p.id === id) && !trashed.some(x => x.id === id)) { phrases.push({...createPhrase(text), id}); save('phrases', phrases) }
+  for (const [id, text] of recordings) if (![...phrases, ...trashed].some(p => idsOf(p).includes(id))) { phrases.push({...createPhrase(text), id}); save('phrases', phrases) }
   drawPhrases(); if (!$('editor').hidden) drawList();
 }
 
@@ -161,8 +175,7 @@ const externalReady = () => load('source', 'device') === 'eleven' && load('apiKe
 
 function setPhase(phase, text = '') {
   now = {phase, text, since: Date.now()};
-  $('speak').textContent = t(phase === 'loading' ? 'generating' : phase === 'speaking' ? 'speaking' : 'speak');
-  $('speak').classList.toggle('loading', phase === 'loading');
+  drawSpeak(); drawSaid();
   for (const b of all('[data-says]')) {
     const me = !!phase && b.dataset.says === text;
     b.classList.toggle('loading', me && phase === 'loading'); b.classList.toggle('speaking', me && phase === 'speaking');
@@ -282,13 +295,49 @@ function remember(text) {
   if (!$('tab-history').hidden) drawRecent();
   setPhase(now.phase, now.text);
 }
-function speakNow(text, id) { text = text.trim(); if (!text) return; say(text, id); remember(text) }
+function speakNow(text, id) {
+  text = text.trim(); if (!text) return;
+  /* What is said stays on screen, so the user can show it to someone in a noisy place. A text still being written is not lost: it is only covered while the voice speaks */
+  if (!$('text').value.trim() || saidText || $('text').value.trim() === text) keepSaid(text);
+  say(text, id); remember(text);
+}
+
+/* ---------- One button to speak and to stop ---------- */
+const sounding = () => !!now.phase || !player.paused || canSpeak && (speechSynthesis.speaking || speechSynthesis.pending);
+const onlyStops = () => $('top').classList.contains('compact');
+let pressed = 0, ended = 0;
+function drawSpeak() {
+  const b = $('speak'), stops = onlyStops() || sounding();
+  if (b.classList.contains('stops') && !stops) ended = Date.now();
+  b.textContent = t(stops ? 'stop' : 'speak'); b.classList.toggle('stops', stops); b.classList.toggle('loading', now.phase === 'loading');
+}
+function stopAll() { hush(); stopAlert(); preparing?.abort() }
+/* The second tap of a tremor must not undo the first, and a tap to stop that comes just after the end must not start again */
+function pressSpeak() {
+  const time = Date.now(), again = time - pressed < 700;
+  if (onlyStops()) { if (!again) pressed = time; return stopAll() }
+  if (again) return;
+  if (sounding()) { pressed = time; return stopAll() }
+  if (saidText && time - ended < 600) return;
+  pressed = time; speakTyped();
+}
 
 /* ---------- Text field ---------- */
 let lastText = load('lastText', '');
+/* The text already said stays in the field, but is not a draft: the next thing typed takes its place */
+let saidText = '';
+function keepSaid(s) { lastText = s; save('lastText', s); $('text').value = s; saidText = s; save('draft', ''); fitField(); if (document.activeElement === $('text')) selectSaid() }
+function selectSaid() { if (saidText) $('text').setSelectionRange(0, $('text').value.length) }
+/* While the voice speaks, the text is larger. If the field has another text, the one being said covers it */
+function drawSaid() {
+  const f = $('text'), on = !!now.phase, cover = on && f.value.trim() !== now.text;
+  $('saying').hidden = !cover; $('saying').textContent = cover ? now.text : '';
+  f.classList.toggle('said', on && !cover); f.classList.remove('large');
+  if (on && !cover) { f.classList.add('large'); if (f.scrollHeight > f.clientHeight) f.classList.remove('large') }
+}
 function fitField() {
   const f = $('text'), b = $('clearText'), has = !!f.value;
-  f.style.height = '60px'; f.style.height = Math.min(150, Math.max(60, f.scrollHeight + 4)) + 'px';
+  f.classList.remove('large'); f.style.height = ''; f.style.height = Math.min(220, Math.max(f.offsetHeight, f.scrollHeight + 4)) + 'px'; drawSaid();
   b.hidden = !has && !lastText; b.textContent = has ? '✕' : '↶';
   const n = t(has ? 'clearText' : 'bringText'); b.setAttribute('aria-label', n); b.title = n;
   drawSuggestions();
@@ -309,27 +358,28 @@ function suggestionsFor(typed, max) {
 let suggestionsHeld = false;
 function drawSuggestions() {
   if (suggestionsHeld) return;
-  const big = load('simple', false) || load('size', ''), list = load('suggest', true) ? suggestionsFor($('text').value, big ? 2 : 3) : [];
+  const big = load('simple', false) || load('size', ''), list = load('suggest', true) ? saidText ? [] : suggestionsFor($('text').value, big ? 2 : 3) : [];
   $('suggestions').hidden = !list.length;
   $('suggestions').replaceChildren(...list.map(x => {
     const b = button('', () => {
       /* The row stays for a moment, so the second tap of a double tap does not hit what is below it */
       suggestionsHeld = true; for (const o of $('suggestions').children) o.disabled = true;
       setTimeout(() => { suggestionsHeld = false; drawSuggestions() }, 700);
-      speakNow(x.text, x.id); emptyText();
+      keepSaid(x.text); speakNow(x.text, x.id);
     }, x.text);
     b.append(make('span', {textContent: x.text})); return b;
   }));
 }
-function setText(s) { $('text').value = s; save('draft', s); fitField() }
+function setText(s) { saidText = ''; $('text').value = s; save('draft', s); fitField() }
 function emptyText() { const s = $('text').value; if (s.trim()) { lastText = s; save('lastText', s) } setText('') }
-function speakTyped() { const s = $('text').value; if (!s.trim()) return; speakNow(s); emptyText() }
-$('speak').onclick = speakTyped;
+function speakTyped() { const s = $('text').value; if (s.trim()) speakNow(s) }
+$('speak').onclick = pressSpeak;
 $('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); speakTyped() } };
-$('text').oninput = () => { save('draft', $('text').value); fitField() };
+$('text').onfocus = () => setTimeout(selectSaid);
+$('text').oninput = () => { saidText = ''; save('draft', $('text').value); fitField() };
 $('clearText').onclick = () => { if ($('text').value) emptyText(); else { setText(lastText); $('text').focus() } };
 $('repeat').onclick = $('repeatSimple').onclick = () => { if (recent[0]) speakNow(recent[0]) };
-$('stop').onclick = () => { hush(); stopAlert(); preparing?.abort() };
+$('saying').onclick = () => { $('saying').hidden = true };
 const currentText = () => $('text').value.trim() || recent[0] || '';
 
 /* ---------- Call button: rings until someone taps stop ---------- */
@@ -428,7 +478,7 @@ async function openSend(text) {
     $('sendStatus').textContent = t(can ? 'readyShare' : 'noShare');
   } catch (e) { if (mine === sendTurn) $('sendStatus').textContent = e.message }
 }
-function sent() { remember(sendText); if ($('text').value.trim() === sendText) emptyText() }
+function sent() { remember(sendText); if ($('text').value.trim() === sendText) keepSaid(sendText) }
 const canShare = f => { try { return !!navigator.canShare?.({files: [f]}) } catch (e) { return false } };
 /* In the app installed on an iPhone, a download opens a screen without a way back, and the app has to be closed by force.
    There, files go through the share sheet, which has "Save to Files" */
@@ -508,18 +558,44 @@ function fitButtons() {
   for (const b of [...all('.phrase')].filter(b => b.scrollWidth > b.clientWidth)) b.classList.add('tight');
 }
 addEventListener('resize', fitButtons);
+/* Each sentence has its actions behind one button, with their names written, so a finger that slips does not delete or send */
+let openSaid = '';
 function drawRecent() {
-  $('clearHistory').disabled = !recent.length;
+  const others = Object.values(recentOther).flat().length;
+  $('clearHistory').disabled = !recent.length && !others;
+  $('otherLangs').hidden = !others; $('otherLangs').textContent = t('otherLangs', {n: others});
+  if (!recent.includes(openSaid)) openSaid = '';
   $('recent').replaceChildren(...(recent.length ? recent.map(x => {
-    const b = button(x, () => speakNow(x)); b.dataset.says = x;
-    const has = phrases.some(p => norm(p.text) === norm(x)), plus = button(has ? '✓' : '＋', () => { addPhrase(x); drawRecent() }, t(has ? 'saved' : 'savePhrase')); plus.disabled = has;
-    return make('div', {className: 'item'}, b, button('✎', () => { setText(x); $('text').focus() }, t('editText', {x})), button('➤', () => openSend(x), t('sendThis', {x})), plus);
+    const open = x === openSaid, b = button(x, () => speakNow(x)), more = button('⋯', () => { openSaid = open ? '' : x; drawRecent(); setPhase(now.phase, now.text); $('recent').querySelectorAll('.more')[recent.indexOf(x)]?.focus({preventScroll: true}) }, t('optionsOf', {x}), 'more');
+    b.dataset.says = x; more.setAttribute('aria-expanded', open);
+    const box = make('div', {className: 'item'}, b, more); if (!open) return box;
+    const has = phrases.some(p => norm(p.text) === norm(x)), plus = button(has ? '✓ ' + t('saved') : '＋ ' + t('savePhrase'), () => { addPhrase(x); drawRecent() }); plus.disabled = has;
+    box.classList.add('open');
+    box.append(make('div', {className: 'actions'}, button(t('edit'), () => { setText(x); $('text').focus() }, t('editText', {x})), button(t('send'), () => openSend(x), t('sendThis', {x})), plus, button('✕ ' + t('forgetSaid'), () => forgetOne(x), t('deletePhrase', {x}), 'danger')));
+    return box;
   }) : [make('p', {className: 'muted', textContent: t('emptyHistory')})]));
 }
+/* Something private can be deleted without losing the rest. The notice to undo does not show what it was */
+function forgetOne(x) {
+  const at = recent.indexOf(x); if (at < 0) return;
+  if (now.text === x) hush();
+  recent = recent.filter(y => y !== x); save('recent', recent);
+  for (const l in recentOther) recentOther[l] = recentOther[l].filter(y => y !== x); save('recentOther', recentOther);
+  if ($('text').value.trim() === x) setText('');
+  if (lastText.trim() === x) { lastText = ''; save('lastText', '') }
+  fitField(); drawRecent(); forgetSpoken(x).catch(() => {});
+  /* The rows move up: the second tap of a double tap must not speak the next sentence */
+  $('recent').classList.add('held'); setTimeout(() => $('recent').classList.remove('held'), 700);
+  offerUndo(t('undoSaid'), () => { if (!recent.includes(x)) recent.splice(at, 0, x); recent = recent.slice(0, HISTORY); save('recent', recent); fitField(); drawRecent() });
+}
 $('clearHistory').onclick = () => {
-  const before = recent, textBefore = lastText; recent = []; save('recent', recent); drawRecent();
-  lastText = ''; save('lastText', ''); fitField(); forgetSpoken().catch(() => {});
-  offerUndo(t('undoHistory'), () => { lastText ||= textBefore; save('lastText', lastText); fitField(); recent = [...new Set([...recent, ...before])].slice(0, HISTORY); save('recent', recent); drawRecent() });
+  const before = recent, othersBefore = recentOther, langBefore = lang, textBefore = lastText; recent = []; recentOther = {}; save('recent', recent); save('recentOther', recentOther); drawRecent();
+  lastText = ''; save('lastText', ''); saidText ? setText('') : fitField(); forgetSpoken().catch(() => {});
+  offerUndo(t('undoHistory'), () => {
+    if (lang !== langBefore) return;
+    lastText ||= textBefore; save('lastText', lastText); fitField(); recentOther = othersBefore; save('recentOther', recentOther);
+    recent = [...new Set([...recent, ...before])].slice(0, HISTORY); save('recent', recent); drawRecent();
+  });
 };
 
 /* ---------- Editing tags ---------- */
@@ -603,7 +679,7 @@ function phraseCard(p, i, siblings) {
   drawNote(); return make('div', {className: 'card'}, field, tag, make('div', {className: 'row'}, up, down, audio, remove), note);
 }
 $('emptyTrash').onclick = () => askTwice($('emptyTrash'), t('confirmEmptyTrash'), async () => {
-  try { for (const x of trashed) await removeRecording(x.id); trashed = []; save('trashed', trashed); hideUndo(); await readRecordings() } catch (e) { notify(t('wipeFailed')) }
+  try { for (const x of trashed) for (const id of idsOf(x)) await removeRecording(id); trashed = []; save('trashed', trashed); hideUndo(); await readRecordings() } catch (e) { notify(t('wipeFailed')) }
   drawList();
 });
 function restore(id, at = phrases.length) {
@@ -657,12 +733,13 @@ $('done').onclick = () => setEditing(false);
 /* ---------- Tabs and lock ---------- */
 function fitTop() {
   const e = !$('editor').hidden; $('done').hidden = !e;
-  $('top').classList.toggle('editing', e); $('top').classList.toggle('compact', e || !$('tab-settings').hidden);
+  $('top').classList.toggle('editing', e); $('top').classList.toggle('compact', e || !$('tab-settings').hidden); drawSpeak();
 }
 function openTab(n) {
   for (const x of ['phrases', 'history', 'settings']) $('tab-' + x).hidden = x !== n;
   for (const b of all('nav button')) b.dataset.tab === n ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   if (n !== 'phrases' && !$('editor').hidden) setEditing(false);
+  if (openedSub) { openedSub = ''; drawSub(); if (history.state?.sub) history.back() }
   if (n === 'phrases') { page = 0; drawPhrases() } if (n === 'history') drawRecent();
   drawStop(); fitTop(); fitField(); notify(''); scrollTo(0, 0);
 }
@@ -681,12 +758,33 @@ $('closeUnlock').onclick = () => $('unlock').close();
 $('unlock').onclose = () => { release(); afterUnlock = null };
 for (const b of all('nav button')) b.onclick = () => b.dataset.tab === 'settings' && $('tab-settings').hidden ? withLock(() => openTab('settings')) : openTab(b.dataset.tab);
 
+/* ---------- Settings: a short menu, and each subject on its own page ---------- */
+let openedSub = '', menuAt = 0;
+function openSub(id) {
+  if (openedSub || !$('sub-' + id)) return;
+  menuAt = scrollY; openedSub = id; drawSub(); scrollTo(0, 0); $('subBack').focus({preventScroll: true});
+  /* The back gesture of the phone returns to the menu instead of closing the app */
+  if (!window.nativeApp) history.pushState({sub: id}, '');
+}
+function closeSub() {
+  const id = openedSub; if (!id) return; openedSub = ''; drawSub(); scrollTo(0, menuAt);
+  (document.querySelector('[data-sub="' + id + '"]') || $('install')).focus({preventScroll: true});
+}
+function drawSub() {
+  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub;
+  for (const s of all('.sub')) s.hidden = s.id !== 'sub-' + openedSub;
+  if (openedSub) $('subTitle').textContent = t($('sub-' + openedSub).dataset.title);
+}
+for (const b of all('[data-sub]')) b.onclick = () => openSub(b.dataset.sub);
+$('subBack').onclick = () => { if (history.state?.sub) history.back(); else closeSub() };
+addEventListener('popstate', closeSub);
+
 /* ---------- Settings: external voice ---------- */
 const setStatus = s => { $('status').textContent = s };
 /* Only the options of the chosen voice are on screen, and the test button goes with them */
 function drawSource() {
   const ext = $('source').value === 'eleven';
-  $('deviceBox').hidden = ext; $('extBox').hidden = !ext; $(ext ? 'testExt' : 'testDevice').append($('test'));
+  $('voiceNow').textContent = t(ext ? 'extVoice' : 'deviceVoice'); $('deviceBox').hidden = ext; $('extBox').hidden = !ext; $(ext ? 'testExt' : 'testDevice').append($('test'));
 }
 function foldKey(open) {
   const has = !!load('apiKey', '');
@@ -801,9 +899,24 @@ $('rate').oninput = drawRate; $('rate').onchange = () => save('rate', $('rate').
 for (const id of ['size', 'theme']) $(id).onchange = () => {
   const v = $(id).value, d = document.documentElement.dataset; save(id, v); v ? d[id] = v : delete d[id]; fitField();
 };
-for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer() };
+for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
 $('lang').replaceChildren(...Object.entries(I18N).map(([c, l]) => new Option(l.name, c)));
-$('lang').onchange = () => setLang($('lang').value);
+$('lang').onchange = () => { save('langSeen', true); setLang($('lang').value) };
+/* A quick way to change the language, for who cannot read "Settings". No flags: they are of countries, not of languages.
+   On the first visit it is at the top. It moves only when the app opens, never under a finger */
+const langFirst = !load('langSeen', false) && !load('lang', '') && !load('recent', []).length;
+if (langFirst) $('view').prepend($('langRow'));
+function drawLang() {
+  $('langNow').textContent = '🌐 ' + I18N[lang].name; $('langNow').setAttribute('aria-label', t('language') + ': ' + I18N[lang].name);
+  $('langRow').hidden = load('lock', false);
+}
+$('langNow').onclick = () => {
+  $('langList').replaceChildren(...Object.entries(I18N).map(([c, l]) => {
+    const b = button(l.name, () => { $('langDialog').close(); save('langSeen', true); if (c !== lang) setLang(c) }); b.lang = c === 'zh' ? 'zh-Hans' : c; b.setAttribute('aria-pressed', c === lang); return b;
+  }));
+  $('langDialog').showModal();
+};
+$('closeLang').onclick = () => $('langDialog').close();
 
 /* ---------- Backup ---------- */
 const toDataUrl = b => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => bad(r.error); r.readAsDataURL(b) });
@@ -813,11 +926,11 @@ const setTo = keys => Object.fromEntries(keys.map(k => [k, load(k, null)]).filte
 async function makeCopy(everything) {
   await databaseSoon(20000); await readRecordings();
   const kept = [...phrases, ...(everything ? trashed : [])], recs = [], audios = [];
-  for (const id of recordings.keys()) if (kept.some(p => p.id === id)) { const r = await getRecording(id); recs.push(JSON.stringify({id, text: r.text, audio: await toDataUrl(r.blob)})) }
+  for (const id of recordings.keys()) if (kept.some(p => idsOf(p).includes(id))) { const r = await getRecording(id); recs.push(JSON.stringify({id, text: r.text, audio: await toDataUrl(r.blob)})) }
   const data = {app: 'speakstill', version: 2, phrases, tags, settings: setTo(['rate', 'theme', 'size'])};
   if (everything) {
     Object.assign(data.settings, setTo(['lang', ...SWITCHES, ...voiceKeys()]));
-    Object.assign(data, {everything: true, trashed, history: {recent, lastText, draft: $('text').value}});
+    Object.assign(data, {everything: true, trashed, history: {recent, lang, other: recentOther, lastText, draft: load('draft', '')}});
     if (load('apiKey', '')) {
       data.eleven = setTo(['apiKey', 'source', 'extVoice', 'extVoices', 'voiceLang', 'model', 'paid']);
       for (const key of await db('cache', 'readonly', c => done(c.getAllKeys()))) { const b = await db('cache', 'readonly', c => done(c.get(key))); if (b) audios.push(JSON.stringify({key, audio: await toDataUrl(b)})) }
@@ -849,7 +962,7 @@ function offerFile(file, numbers) {
 const fromDataUrl = s => { const head = /^data:([^,]{0,100});base64,/.exec(s); if (!head) throw new Error('audio'); return new Blob([Uint8Array.from(atob(s.slice(head[0].length)), c => c.charCodeAt(0))], {type: audioType(head[1])}) };
 const isText = s => typeof s === 'string' && !!s.trim();
 /* Nothing was changed since the first launch, so a full copy can take the place of the starter phrases */
-const untouched = () => !recordings.size && !recent.length && !trashed.length && phrases.length === Object.keys(I18N.en.phraseSet).length && phrases.every(p => p.k && p.text === I18N[lang].phraseSet[p.k])
+const untouched = () => !recordings.size && !recent.length && !Object.keys(recentOther).length && !trashed.length && phrases.length === Object.keys(I18N.en.phraseSet).length && phrases.every(p => p.k && p.text === I18N[lang].phraseSet[p.k])
   && tags.length === DEFAULT_TAGS.length && tags.every(x => x.k && x.name === I18N[lang].tagSet[x.k]);
 /* A key from someone else would send what is spoken to that person's account, so it comes only after a yes */
 function offerKey(e, audios) {
@@ -900,24 +1013,38 @@ $('copyFile').onchange = async () => {
       if (!here) tags.push(here = {id: x.id, emoji: oneEmoji(String(x.emoji || '')), name: x.name.trim().slice(0, 24), color: COLORS.includes(x.color) ? x.color : 'gray', ...starterKey(I18N.en.tagSet, x, tags)});
       tagHere.set(x.id, here.id);
     }
+    const cleanIds = x => { const o = Object.fromEntries(Object.keys(I18N).filter(l => isText(x.ids?.[l]) && x.ids[l] !== x.id).map(l => [l, x.ids[l]])); return x.k && Object.keys(o).length ? {ids: o} : {} };
+    const otherLang = new Map(); /* id of a recording in another language -> its phrase and language */
     for (const x of d.phrases) {
       const text = String(x?.text || '').trim(); if (!text) continue;
       /* the same starter phrase in another language is not a new phrase */
       const starter = x.k && Object.values(I18N).some(l => l.phraseSet[x.k] === text);
       let p = phrases.find(y => y.id === x.id) || [...phrases, ...fresh].find(y => y.text === text) || (starter && phrases.find(y => y.k === x.k && y.text === I18N[lang].phraseSet[y.k]));
-      if (!p) { p = createPhrase(text, x.tag === undefined ? undefined : tagHere.get(x.tag) || tagOf(x.tag)?.id || ''); if (typeof x.id === 'string' && x.id && x.id !== text) p.id = x.id; Object.assign(p, starterKey(I18N.en.phraseSet, x, [...phrases, ...fresh])); fresh.push(p) }
+      if (!p) { p = createPhrase(text, x.tag === undefined ? undefined : tagHere.get(x.tag) || tagOf(x.tag)?.id || ''); if (typeof x.id === 'string' && x.id && x.id !== text) p.id = x.id; Object.assign(p, starterKey(I18N.en.phraseSet, x, [...phrases, ...fresh])); if (p.k) Object.assign(p, cleanIds(x)); fresh.push(p) }
       phraseHere.set(x.id, p);
+      if (p.k && p.k === x.k) for (const [l, id] of Object.entries(cleanIds(x).ids || {})) otherLang.set(id, [p, l]);
     }
     phrases.push(...fresh); trashed = trashed.filter(x => !fresh.some(p => p.id === x.id));
     const oldTrash = new Set();
-    for (const x of Array.isArray(d.trashed) ? d.trashed : []) if (isText(x?.id) && isText(x.text) && x.when <= Date.now() && ![...phrases, ...trashed].some(p => p.id === x.id)) { trashed.push({id: x.id, text: x.text.trim(), tag: tagHere.get(x.tag) || '', when: x.when, ...starterKey(I18N.en.phraseSet, x, [...phrases, ...trashed])}); oldTrash.add(x.id) }
+    for (const x of Array.isArray(d.trashed) ? d.trashed : []) if (isText(x?.id) && isText(x.text) && x.when <= Date.now() && ![...phrases, ...trashed].some(p => p.id === x.id)) { trashed.push({id: x.id, text: x.text.trim(), tag: tagHere.get(x.tag) || '', when: x.when, ...starterKey(I18N.en.phraseSet, x, [...phrases, ...trashed]), ...cleanIds(x)}); for (const id of idsOf(trashed.at(-1))) oldTrash.add(id) }
     if (d.history) {
-      if (Array.isArray(d.history.recent)) { recent = [...new Set([...recent, ...d.history.recent.filter(isText)])].slice(0, HISTORY); save('recent', recent) }
+      /* Copies made before version 21 do not say the language of the history */
+      const from = I18N[d.history.lang] ? d.history.lang : lang, said = pickLangs(d.history.other); said[from] = isList(d.history.recent);
+      const join = (a, b = []) => [...new Set([...a, ...b])].slice(0, HISTORY);
+      recent = join(recent, said[lang]); for (const l in said) if (l !== lang) recentOther[l] = join(recentOther[l] || [], said[l]);
+      recentOther = pickLangs(recentOther); save('recent', recent); save('recentOther', recentOther);
       if (!lastText && isText(d.history.lastText)) { lastText = d.history.lastText; save('lastText', lastText) }
       if (!$('text').value && isText(d.history.draft)) setText(d.history.draft);
     }
     save('tags', tags); save('trashed', trashed); save('phrases', phrases);
     for (const g of sounds) {
+      const other = otherLang.get(g.id);
+      if (other) {
+        const [p, l] = other; if (l === lang && !fresh.includes(p)) { clashes.push([p.id, g.text, g.blob]); continue }
+        if (!p.ids?.[l]) { p.ids = {...p.ids, [l]: newId()}; save('phrases', phrases) }
+        if (recordings.has(p.ids[l])) clashes.push([p.ids[l], g.text, g.blob]); else { await putRecording(p.ids[l], g.text, g.blob); r++ }
+        continue;
+      }
       const p = phraseHere.get(g.id);
       if (!p) { if (oldTrash.has(g.id) && !recordings.has(g.id)) await putRecording(g.id, g.text, g.blob); continue }
       /* Never changes in silence what a phrase that was already here says */
@@ -943,13 +1070,12 @@ const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platf
 const isInstalled = () => !!window.nativeApp || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function drawInstall() {
   $('installBox').hidden = isInstalled() || !(installer || isApple || isAndroid);
-  $('install').hidden = !installer;
-  $('installSteps').replaceChildren(...(installer ? [] : t(isApple ? 'installApple' : 'installAndroid').split('|')).map(x => make('li', {textContent: x})));
-  $('installSteps').hidden = !!installer; $('installNote').hidden = !isApple;
+  $('installSteps').replaceChildren(...t(isApple ? 'installApple' : 'installAndroid').split('|').map(x => make('li', {textContent: x})));
+  $('installNote').hidden = !isApple;
 }
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; drawInstall() });
-addEventListener('appinstalled', () => { $('installBox').hidden = true });
-$('install').onclick = async () => { const i = installer; if (!i) return; installer = null; try { await i.prompt(); if ((await i.userChoice).outcome === 'accepted') { $('installBox').hidden = true; return } } catch (e) {} drawInstall() };
+addEventListener('appinstalled', () => { $('installBox').hidden = true; if (openedSub === 'install') closeSub() });
+$('install').onclick = async () => { const i = installer; if (!i) return openSub('install'); installer = null; try { await i.prompt(); if ((await i.userChoice).outcome === 'accepted') { $('installBox').hidden = true; return } } catch (e) {} drawInstall() };
 
 /* ---------- Visit count. It tells only that the app was opened, from where and on what kind of device. It never sees phrases, texts, voices or keys.
    Only on the official site: not in the Android app, in copies of the project or for people who turned it off or ask browsers not to be tracked ---------- */
@@ -965,10 +1091,14 @@ if (COUNTED && load('count', true) && !navigator.globalPrivacyControl && navigat
 /* ---------- In Settings, Stop shows only while something is playing or being prepared, and a little longer, because some phones
    say too early that the voice ended. While the call rings, the call button itself stops it: if Stop appeared under the finger, a second
    tap by tremor would silence the call ---------- */
-let soundUntil = 0;
+let soundUntil = 0, quietSince = 0;
 function drawStop() {
+  /* Some iPhones do not say that the voice ended */
+  quietSince = !player.paused || canSpeak && (speechSynthesis.speaking || speechSynthesis.pending) ? 0 : quietSince || Date.now();
+  if (now.phase === 'speaking' && quietSince && Date.now() - Math.max(quietSince, now.since) > 3000) setPhase('');
+  drawSpeak();
   if ($('tab-settings').hidden) { soundUntil = 0; return }
-  if (now.phase || preparing || !player.paused || canSpeak && (speechSynthesis.speaking || speechSynthesis.pending)) soundUntil = Date.now() + 2500;
+  if (preparing || sounding()) soundUntil = Date.now() + 2500;
   $('top').classList.toggle('quiet', Date.now() >= soundUntil);
 }
 setInterval(drawStop, 300);
@@ -1000,16 +1130,17 @@ $('wipe').onclick = () => askTwice($('wipe'), t('confirmWipe'), async () => {
 window.onNativeBack = () => {
   const d = [...all('dialog[open]')].pop(); if (d) { d.close(); return true }
   if (!$('editor').hidden) { setEditing(false); return true }
+  if (openedSub) { closeSub(); return true }
   if ($('tab-phrases').hidden) { openTab('phrases'); return true }
   return false;
 };
 
 /* ---------- Start ---------- */
 function renderAll() {
-  translatePage(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
+  translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
   fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
-  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
+  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }
 for (const [id, d] of [['source', 'device'], ['rate', 1], ['size', ''], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
 $('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('simple').checked = load('simple', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);

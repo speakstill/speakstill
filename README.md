@@ -35,7 +35,7 @@ No account, no ads, no cost.
 ## Install on the phone
 
 1. Open the [app](https://speakstill.vercel.app/) in Chrome (Android) or Safari (iPhone).
-2. Open **Settings** and follow **Use as an app**, or choose **Add to Home screen** in the browser menu.
+2. Open **Settings** and tap **Install on this device**, or choose **Add to Home screen** in the browser menu.
 3. Always open it by that icon, and save a backup in **Settings** after customizing.
 
 ## Android app (test version)
