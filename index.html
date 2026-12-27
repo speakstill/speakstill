@@ -31,12 +31,12 @@
   <div class="field">
     <textarea id="text" rows="1" data-ta="textLabel" data-tp="typeHere"></textarea>
     <button id="clearText" hidden></button>
+    <div id="saying" hidden></div>
   </div>
   <div class="row1">
+    <button id="call" class="danger"></button>
     <button id="done" class="primary" data-t="done" hidden></button>
     <button id="speak" class="primary"></button>
-    <button id="stop" data-t="stop"></button>
-    <button id="call" class="danger"></button>
   </div>
   <div class="row2">
     <button id="repeat" data-t="repeat"></button>
@@ -62,6 +62,7 @@
       <div id="simplePhrases" class="giant"></div>
       <div class="pair"><button id="repeatSimple" data-t="repeat"></button><button id="more"></button></div>
     </div>
+    <div id="langRow"><button id="langNow"></button></div>
   </div>
   <div id="editor" class="stack" hidden>
     <details class="card" id="tagsBox"><summary data-t="tags"></summary><div class="stack">
@@ -215,6 +216,11 @@
   <label for="otherIcon" data-t="otherEmoji"></label>
   <div class="pair"><input type="text" id="otherIcon" autocomplete="off"><button id="useIcon" data-t="use"></button></div>
   <button id="closeIcons" data-t="back"></button>
+</div></dialog>
+<dialog id="langDialog" aria-label="Language · Idioma · 语言"><div>
+  <h2 aria-hidden="true">🌐</h2>
+  <div id="langList" class="stack"></div>
+  <button id="closeLang" data-t="back"></button>
 </div></dialog>
 <dialog id="unlock" aria-labelledby="unlockTitle"><div>
   <h2 id="unlockTitle" data-t="locked"></h2>

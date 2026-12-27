@@ -31,9 +31,15 @@ h2{font-size:1.1rem}
 #top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--line);padding-top:env(safe-area-inset-top)}
 #top>div{max-width:680px;margin:0 auto;padding:8px 12px;display:flex;flex-direction:column;gap:7px}
 .field{position:relative}
-#text{display:block;font-size:1.25rem;line-height:1.3;height:60px;max-height:150px;resize:none;padding-right:62px}
+#text{display:block;font-size:1.25rem;line-height:1.3;height:120px;max-height:220px;resize:none;padding-right:62px}
 #clearText{position:absolute;right:6px;top:6px;min-height:48px;width:50px;padding:0;border-color:transparent;background:transparent;font-size:1.3rem;color:var(--mut)}
-.row1{display:grid;grid-template-columns:2fr 1fr 1.25fr;gap:7px}
+.said{border-color:var(--ac)!important;background:var(--soft)!important;font-weight:700}
+#text.large{font-size:1.7rem;line-height:1.2}
+#saying{position:absolute;inset:0;overflow:auto;padding:12px;border:2px solid var(--ac);border-radius:14px;background:var(--soft);font-size:1.4rem;line-height:1.2;font-weight:700;overflow-wrap:anywhere}
+#langRow{display:flex;justify-content:flex-end}
+#langList button[aria-pressed="true"]{border-color:var(--ac);background:var(--soft)}
+/* Speaking is on the right, under the thumb of most people */
+.row1{display:grid;grid-template-columns:1fr 2fr;gap:7px}
 #speak{font-size:min(1.25rem,6vw);min-height:58px}
 .row2{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .row1 button{font-size:min(1rem,4.6vw);padding:6px 4px}
@@ -49,11 +55,13 @@ h2{font-size:1.1rem}
 @keyframes pulse{50%{opacity:.55}}
 .loading{animation:pulse 1s infinite;border-style:dashed}
 .speaking{outline:4px solid var(--ac);outline-offset:-2px}
-#top.compact :is(.field,.row2,#speak,#suggestions),#top.simple .row2{display:none}
+#speak.stops{background:var(--card);color:var(--ac);border-width:4px}
+#top.compact :is(.field,.row2,#suggestions),#top.simple .row2{display:none}
 #top.compact .row1{grid-template-columns:1fr 1fr}
 #top.compact.quiet:not(.editing) .row1{grid-template-columns:1fr}
-#top.compact.quiet:not(.editing) #stop{display:none}
-#top.editing .row1{grid-template-columns:2fr 1fr 1.25fr}
+#top.compact.quiet:not(.editing) #speak{display:none}
+#top.editing .row1{grid-template-columns:1.25fr 2fr 1fr}
+#top.compact #speak{font-size:min(1rem,4.6vw)}
 @media (max-height:430px){#top{position:static}}
 
 /* Tabs */
@@ -171,6 +179,7 @@ dialog button{min-height:64px}
 }
 /* Phone on its side: the controls share one line, so the phrases can be seen */
 @media (max-height:430px) and (min-width:560px){
+  #text{height:76px}
   #top>div{display:grid;grid-template-columns:1.25fr 1fr;max-width:none;gap:6px}
   #top>div>*{grid-column:1/-1}
   #top>div>.row1{grid-column:1}

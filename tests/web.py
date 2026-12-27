@@ -63,7 +63,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         g = new(l); missing = g.evaluate("[...document.querySelectorAll('[data-t]')].filter(e=>!e.textContent.trim()).map(e=>e.dataset.t).concat(Object.keys(I18N.en).filter(k=>!(k in I18N[lang])))")
         ok('language ' + code, g.evaluate('lang') == code and g.locator('.phrase').count() == PHRASES and not missing, missing)
     for w, h in [(320, 640), (360, 780), (800, 360), (820, 1180), (1440, 800)]:
-        g = new(w=w, h=h); ok(f'fits {w}x{h}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&['speak','stop','call'].every(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.height>=44&&r.right<=innerWidth})"))
+        g = new(w=w, h=h); ok(f'fits {w}x{h}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&['speak','call'].every(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.height>=44&&r.right<=innerWidth})"))
 
     g = new(); g.evaluate("window.said=[];speechSynthesis.speak=u=>said.push(u.text);0"); g.fill('#text', 'Good morning'); g.click('#speak'); ok('speaks', g.evaluate("said.join('')") == 'Good morning'); ok('keeps history', g.evaluate('recent[0]') == 'Good morning')
     g.click('#call'); g.click('#call'); g.wait_for_timeout(300); ok('call rings and survives a double tap', g.evaluate('!!ringing&&!siren.paused')); g.wait_for_timeout(900); g.click('#call'); ok('call stops', g.evaluate('!ringing&&siren.paused'))
@@ -79,6 +79,20 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ok('copy without private data', 'sk_test' not in open(d.value.path()).read())
     n = new(); n.set_input_files('#copyFile', full); n.wait_for_timeout(700); ok('copy restores phrases and history', n.evaluate("phrases.some(p=>p.text==='My own phrase')&&recent[0]==='Good morning'")); ok('key waits for a yes', n.evaluate("!load('apiKey','')&&!$('useKey').hidden"))
     n = new(); restore(n, {'phrases': [{'id': 'x', 'text': 'Help me'}], 'recordings': [{'id': 'x', 'text': 'Help me', 'audio': AUDIO}]}); ok('a copy does not change audio in silence', n.evaluate("!recordings.size&&!$('replace').hidden"))
+
+    # One button to speak and stop; what is said stays on screen
+    TALK = "(()=>{const s={speaking:false,pending:false,getVoices:()=>[],cancel(){s.speaking=false},speak(u){window.said.push(u.text);s.speaking=true;window.end=()=>{s.speaking=false;u.onend&&u.onend()}}};window.said=[];Object.defineProperty(window,'speechSynthesis',{value:s});window.SpeechSynthesisUtterance=class{constructor(t){this.text=t}}})()"
+    g = new(script=TALK); value, label = (lambda: g.input_value('#text')), (lambda: g.inner_text('#speak')); ok('field is tall', g.evaluate("$('text').offsetHeight") >= 120)
+    ok('call on the left, speak on the right', g.evaluate("$('call').getBoundingClientRect().right<=$('speak').getBoundingClientRect().left"))
+    g.fill('#text', 'I want tea'); g.click('#speak'); ok('text stays while speaking, and the button stops', value() == 'I want tea' and 'Stop' in label() and g.evaluate("$('text').classList.contains('said')")); g.click('#speak'); ok('a double tap does not stop', g.evaluate('speechSynthesis.speaking'))
+    g.wait_for_timeout(750); g.click('#speak'); ok('stops', not g.evaluate('speechSynthesis.speaking') and 'Speak' in label() and value() == 'I want tea'); g.click('#speak'); ok('a double tap on stop does not speak', g.evaluate('said.length') == 1)
+    g.wait_for_timeout(750); g.click('#speak'); ok('speaks the same text again', g.evaluate('said.length') == 2); g.evaluate('end()'); g.wait_for_timeout(400); ok('button goes back when it ends', 'Speak' in label())
+    g.click('#text'); g.wait_for_timeout(50); g.keyboard.type('New'); ok('typing starts a new text', value() == 'New'); g.click('#repeat'); ok('repeat covers a draft without losing it', g.inner_text('#saying') == 'I want tea' and value() == 'New'); g.evaluate('end()'); ok('and the draft comes back', not g.is_visible('#saying') and value() == 'New')
+    g.fill('#text', ''); g.click('.phrase >> nth=0'); ok('a tapped phrase shows', value() == g.evaluate('recent[0]')); g.reload(); g.wait_for_timeout(300); ok('and is not kept as a draft', value() == '')
+
+    # Language button
+    g = new(); y = "$('langNow').getBoundingClientRect().top<$('phrases').getBoundingClientRect().top"; ok('language on top on the first visit', g.evaluate(y)); g.click('#langNow'); ok('four languages, each with its own name', g.locator('#langList button').all_inner_texts() == ['English', 'Português', 'Español', '简体中文'], g.locator('#langList button').all_inner_texts())
+    g.click('#langList button >> nth=1'); ok('changes the language', g.evaluate('lang') == 'pt' and 'Falar' in g.inner_text('#speak')); g.reload(); g.wait_for_timeout(300); ok('then it goes to the end', g.evaluate('lang') == 'pt' and not g.evaluate(y)); g.evaluate("$('lock').click()"); ok('hidden when locked', not g.is_visible('#langNow'))
 
     # Ready-made phrases that come in a new version
     old = "if(!localStorage.ss_tags){localStorage.ss_tags=0;localStorage.ss_phrases=JSON.stringify([%s].map((k,i)=>({id:'p'+i,text:{%s}[k],tag:k==='love'?'talk':['help','pain','breath'].includes(k)?'urgent':['yes','no','wait','thanks','please'].includes(k)?'answers':'needs',k})))}"

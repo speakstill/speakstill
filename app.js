@@ -161,8 +161,7 @@ const externalReady = () => load('source', 'device') === 'eleven' && load('apiKe
 
 function setPhase(phase, text = '') {
   now = {phase, text, since: Date.now()};
-  $('speak').textContent = t(phase === 'loading' ? 'generating' : phase === 'speaking' ? 'speaking' : 'speak');
-  $('speak').classList.toggle('loading', phase === 'loading');
+  drawSpeak(); drawSaid();
   for (const b of all('[data-says]')) {
     const me = !!phase && b.dataset.says === text;
     b.classList.toggle('loading', me && phase === 'loading'); b.classList.toggle('speaking', me && phase === 'speaking');
@@ -282,13 +281,49 @@ function remember(text) {
   if (!$('tab-history').hidden) drawRecent();
   setPhase(now.phase, now.text);
 }
-function speakNow(text, id) { text = text.trim(); if (!text) return; say(text, id); remember(text) }
+function speakNow(text, id) {
+  text = text.trim(); if (!text) return;
+  /* What is said stays on screen, so the user can show it to someone in a noisy place. A text still being written is not lost: it is only covered while the voice speaks */
+  if (!$('text').value.trim() || saidText || $('text').value.trim() === text) keepSaid(text);
+  say(text, id); remember(text);
+}
+
+/* ---------- One button to speak and to stop ---------- */
+const sounding = () => !!now.phase || !player.paused || canSpeak && (speechSynthesis.speaking || speechSynthesis.pending);
+const onlyStops = () => $('top').classList.contains('compact');
+let pressed = 0, ended = 0;
+function drawSpeak() {
+  const b = $('speak'), stops = onlyStops() || sounding();
+  if (b.classList.contains('stops') && !stops) ended = Date.now();
+  b.textContent = t(stops ? 'stop' : 'speak'); b.classList.toggle('stops', stops); b.classList.toggle('loading', now.phase === 'loading');
+}
+function stopAll() { hush(); stopAlert(); preparing?.abort() }
+/* The second tap of a tremor must not undo the first, and a tap to stop that comes just after the end must not start again */
+function pressSpeak() {
+  const time = Date.now(), again = time - pressed < 700;
+  if (onlyStops()) { if (!again) pressed = time; return stopAll() }
+  if (again) return;
+  if (sounding()) { pressed = time; return stopAll() }
+  if (saidText && time - ended < 600) return;
+  pressed = time; speakTyped();
+}
 
 /* ---------- Text field ---------- */
 let lastText = load('lastText', '');
+/* The text already said stays in the field, but is not a draft: the next thing typed takes its place */
+let saidText = '';
+function keepSaid(s) { lastText = s; save('lastText', s); $('text').value = s; saidText = s; save('draft', ''); fitField(); if (document.activeElement === $('text')) selectSaid() }
+function selectSaid() { if (saidText) $('text').setSelectionRange(0, $('text').value.length) }
+/* While the voice speaks, the text is larger. If the field has another text, the one being said covers it */
+function drawSaid() {
+  const f = $('text'), on = !!now.phase, cover = on && f.value.trim() !== now.text;
+  $('saying').hidden = !cover; $('saying').textContent = cover ? now.text : '';
+  f.classList.toggle('said', on && !cover); f.classList.remove('large');
+  if (on && !cover) { f.classList.add('large'); if (f.scrollHeight > f.clientHeight) f.classList.remove('large') }
+}
 function fitField() {
   const f = $('text'), b = $('clearText'), has = !!f.value;
-  f.style.height = '60px'; f.style.height = Math.min(150, Math.max(60, f.scrollHeight + 4)) + 'px';
+  f.classList.remove('large'); f.style.height = ''; f.style.height = Math.min(220, Math.max(f.offsetHeight, f.scrollHeight + 4)) + 'px'; drawSaid();
   b.hidden = !has && !lastText; b.textContent = has ? '✕' : '↶';
   const n = t(has ? 'clearText' : 'bringText'); b.setAttribute('aria-label', n); b.title = n;
   drawSuggestions();
@@ -309,27 +344,28 @@ function suggestionsFor(typed, max) {
 let suggestionsHeld = false;
 function drawSuggestions() {
   if (suggestionsHeld) return;
-  const big = load('simple', false) || load('size', ''), list = load('suggest', true) ? suggestionsFor($('text').value, big ? 2 : 3) : [];
+  const big = load('simple', false) || load('size', ''), list = load('suggest', true) ? saidText ? [] : suggestionsFor($('text').value, big ? 2 : 3) : [];
   $('suggestions').hidden = !list.length;
   $('suggestions').replaceChildren(...list.map(x => {
     const b = button('', () => {
       /* The row stays for a moment, so the second tap of a double tap does not hit what is below it */
       suggestionsHeld = true; for (const o of $('suggestions').children) o.disabled = true;
       setTimeout(() => { suggestionsHeld = false; drawSuggestions() }, 700);
-      speakNow(x.text, x.id); emptyText();
+      keepSaid(x.text); speakNow(x.text, x.id);
     }, x.text);
     b.append(make('span', {textContent: x.text})); return b;
   }));
 }
-function setText(s) { $('text').value = s; save('draft', s); fitField() }
+function setText(s) { saidText = ''; $('text').value = s; save('draft', s); fitField() }
 function emptyText() { const s = $('text').value; if (s.trim()) { lastText = s; save('lastText', s) } setText('') }
-function speakTyped() { const s = $('text').value; if (!s.trim()) return; speakNow(s); emptyText() }
-$('speak').onclick = speakTyped;
+function speakTyped() { const s = $('text').value; if (s.trim()) speakNow(s) }
+$('speak').onclick = pressSpeak;
 $('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); speakTyped() } };
-$('text').oninput = () => { save('draft', $('text').value); fitField() };
+$('text').onfocus = () => setTimeout(selectSaid);
+$('text').oninput = () => { saidText = ''; save('draft', $('text').value); fitField() };
 $('clearText').onclick = () => { if ($('text').value) emptyText(); else { setText(lastText); $('text').focus() } };
 $('repeat').onclick = $('repeatSimple').onclick = () => { if (recent[0]) speakNow(recent[0]) };
-$('stop').onclick = () => { hush(); stopAlert(); preparing?.abort() };
+$('saying').onclick = () => { $('saying').hidden = true };
 const currentText = () => $('text').value.trim() || recent[0] || '';
 
 /* ---------- Call button: rings until someone taps stop ---------- */
@@ -428,7 +464,7 @@ async function openSend(text) {
     $('sendStatus').textContent = t(can ? 'readyShare' : 'noShare');
   } catch (e) { if (mine === sendTurn) $('sendStatus').textContent = e.message }
 }
-function sent() { remember(sendText); if ($('text').value.trim() === sendText) emptyText() }
+function sent() { remember(sendText); if ($('text').value.trim() === sendText) keepSaid(sendText) }
 const canShare = f => { try { return !!navigator.canShare?.({files: [f]}) } catch (e) { return false } };
 /* In the app installed on an iPhone, a download opens a screen without a way back, and the app has to be closed by force.
    There, files go through the share sheet, which has "Save to Files" */
@@ -518,7 +554,7 @@ function drawRecent() {
 }
 $('clearHistory').onclick = () => {
   const before = recent, textBefore = lastText; recent = []; save('recent', recent); drawRecent();
-  lastText = ''; save('lastText', ''); fitField(); forgetSpoken().catch(() => {});
+  lastText = ''; save('lastText', ''); saidText ? setText('') : fitField(); forgetSpoken().catch(() => {});
   offerUndo(t('undoHistory'), () => { lastText ||= textBefore; save('lastText', lastText); fitField(); recent = [...new Set([...recent, ...before])].slice(0, HISTORY); save('recent', recent); drawRecent() });
 };
 
@@ -657,7 +693,7 @@ $('done').onclick = () => setEditing(false);
 /* ---------- Tabs and lock ---------- */
 function fitTop() {
   const e = !$('editor').hidden; $('done').hidden = !e;
-  $('top').classList.toggle('editing', e); $('top').classList.toggle('compact', e || !$('tab-settings').hidden);
+  $('top').classList.toggle('editing', e); $('top').classList.toggle('compact', e || !$('tab-settings').hidden); drawSpeak();
 }
 function openTab(n) {
   for (const x of ['phrases', 'history', 'settings']) $('tab-' + x).hidden = x !== n;
@@ -801,9 +837,24 @@ $('rate').oninput = drawRate; $('rate').onchange = () => save('rate', $('rate').
 for (const id of ['size', 'theme']) $(id).onchange = () => {
   const v = $(id).value, d = document.documentElement.dataset; save(id, v); v ? d[id] = v : delete d[id]; fitField();
 };
-for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer() };
+for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
 $('lang').replaceChildren(...Object.entries(I18N).map(([c, l]) => new Option(l.name, c)));
-$('lang').onchange = () => setLang($('lang').value);
+$('lang').onchange = () => { save('langSeen', true); setLang($('lang').value) };
+/* A quick way to change the language, for who cannot read "Settings". No flags: they are of countries, not of languages.
+   On the first visit it is at the top. It moves only when the app opens, never under a finger */
+const langFirst = !load('langSeen', false) && !load('lang', '') && !load('recent', []).length;
+if (langFirst) $('view').prepend($('langRow'));
+function drawLang() {
+  $('langNow').textContent = '🌐 ' + I18N[lang].name; $('langNow').setAttribute('aria-label', t('language') + ': ' + I18N[lang].name);
+  $('langRow').hidden = load('lock', false);
+}
+$('langNow').onclick = () => {
+  $('langList').replaceChildren(...Object.entries(I18N).map(([c, l]) => {
+    const b = button(l.name, () => { $('langDialog').close(); save('langSeen', true); if (c !== lang) setLang(c) }); b.lang = c === 'zh' ? 'zh-Hans' : c; b.setAttribute('aria-pressed', c === lang); return b;
+  }));
+  $('langDialog').showModal();
+};
+$('closeLang').onclick = () => $('langDialog').close();
 
 /* ---------- Backup ---------- */
 const toDataUrl = b => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => bad(r.error); r.readAsDataURL(b) });
@@ -817,7 +868,7 @@ async function makeCopy(everything) {
   const data = {app: 'speakstill', version: 2, phrases, tags, settings: setTo(['rate', 'theme', 'size'])};
   if (everything) {
     Object.assign(data.settings, setTo(['lang', ...SWITCHES, ...voiceKeys()]));
-    Object.assign(data, {everything: true, trashed, history: {recent, lastText, draft: $('text').value}});
+    Object.assign(data, {everything: true, trashed, history: {recent, lastText, draft: load('draft', '')}});
     if (load('apiKey', '')) {
       data.eleven = setTo(['apiKey', 'source', 'extVoice', 'extVoices', 'voiceLang', 'model', 'paid']);
       for (const key of await db('cache', 'readonly', c => done(c.getAllKeys()))) { const b = await db('cache', 'readonly', c => done(c.get(key))); if (b) audios.push(JSON.stringify({key, audio: await toDataUrl(b)})) }
@@ -965,10 +1016,14 @@ if (COUNTED && load('count', true) && !navigator.globalPrivacyControl && navigat
 /* ---------- In Settings, Stop shows only while something is playing or being prepared, and a little longer, because some phones
    say too early that the voice ended. While the call rings, the call button itself stops it: if Stop appeared under the finger, a second
    tap by tremor would silence the call ---------- */
-let soundUntil = 0;
+let soundUntil = 0, quietSince = 0;
 function drawStop() {
+  /* Some iPhones do not say that the voice ended */
+  quietSince = !player.paused || canSpeak && (speechSynthesis.speaking || speechSynthesis.pending) ? 0 : quietSince || Date.now();
+  if (now.phase === 'speaking' && quietSince && Date.now() - Math.max(quietSince, now.since) > 3000) setPhase('');
+  drawSpeak();
   if ($('tab-settings').hidden) { soundUntil = 0; return }
-  if (now.phase || preparing || !player.paused || canSpeak && (speechSynthesis.speaking || speechSynthesis.pending)) soundUntil = Date.now() + 2500;
+  if (preparing || sounding()) soundUntil = Date.now() + 2500;
   $('top').classList.toggle('quiet', Date.now() >= soundUntil);
 }
 setInterval(drawStop, 300);
@@ -1006,7 +1061,7 @@ window.onNativeBack = () => {
 
 /* ---------- Start ---------- */
 function renderAll() {
-  translatePage(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
+  translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
   fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
   drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
