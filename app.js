@@ -125,7 +125,7 @@ async function db(stores, mode, fn) {
   const v = await fn(...[].concat(stores).map(s => tx.objectStore(s))); await end; return v;
 }
 let recordings = new Map(); /* phrase id -> text that the recording says */
-const FIRST_TEXTS = {breath: '我喘不过气', choking: '我噎住了'};
+const FIRST_TEXTS = {breath: '我喘不过气', choking: '我噎住了', yes: '是', please: '麻烦你了'};
 async function readRecordings() {
   recordings = await db('recordings', 'readonly', store => new Promise((ok, bad) => {
     const m = new Map(), c = store.openCursor();
