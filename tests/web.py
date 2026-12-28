@@ -107,6 +107,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g.evaluate("setLang('en')"); ok('and both come back', g.evaluate("recent.join()==='Three,Private,One'&&!!phraseWithRecording('No')"))
     n = new('es-MX'); restore(n, json.loads(g.evaluate('copy'))); ok('a copy keeps the languages apart', n.evaluate("recent.join()==='Hola'&&!phraseWithRecording('No')")); n.evaluate("setLang('en')"); ok('and restores the recording of the other language', n.evaluate("recent.join()==='Three,Private,One'&&!!phraseWithRecording('No')"))
 
+    # A corrected ready-made phrase reaches who already had the first text; a phrase of the person stays
+    g = new('zh-CN'); g.evaluate("phrases.find(p=>p.k==='choking').text='我噎住了';phrases.push({id:'mine',text:'我噎住了',tag:'talk'});save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500)
+    ok('a corrected phrase is updated', g.evaluate("phrases.find(p=>p.k==='choking').text===I18N.zh.phraseSet.choking&&phrases.find(p=>p.id==='mine').text==='我噎住了'"))
+
     # Settings: a short menu with pages
     g = new(user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'); g.click('nav [data-tab=settings]'); ok('installing comes first', g.evaluate("$('install').getBoundingClientRect().top<document.querySelector('[data-sub=guide]').getBoundingClientRect().top")); g.click('#install'); ok('and shows the steps', g.locator('#installSteps li').count() == 3 and g.is_visible('#installSteps'))
     g.click('#subBack'); g.wait_for_timeout(100)
