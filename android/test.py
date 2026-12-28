@@ -58,6 +58,11 @@ try:
             if m: break
         ok(f'backup {i + 1}', m.startswith('Copy sent') and sh('ls /sdcard/Download').count('.json') == i + 1, m)
         if bad: say(subprocess.run('adb logcat -d | grep -iE "SpeakStill|MediaProvider|chromium.*backup" | tail -40', shell=True, capture_output=True, text=True).stdout); break
+    js("$('cloudCopy').click()")
+    for _ in range(25):
+        time.sleep(1); top = sh('dumpsys activity activities | grep -i resumed')
+        if 'hooser' in top or 'esolver' in top: break
+    ok('copy to the cloud opens the share screen', 'hooser' in top or 'esolver' in top, top + str(js("$('copyStatus').textContent"))); sh('input keyevent BACK'); time.sleep(3); front()
     sh('cmd media_session volume --stream 4 --set 1'); sh('cmd audio set-ringer-mode SILENT')
     before = sh('cmd media_session volume --stream 4 --get'); js("$('call').click()"); time.sleep(3); ok('alarm rings', alarm() and js('SpeakStillAndroid.ringing()')); vol = sh('cmd media_session volume --stream 4 --get'); ok('alarm volume', 'is 7' in vol, vol.strip()[-60:]); shot('4-call')
     sh('input keyevent SLEEP'); time.sleep(8); ok('rings with screen off', alarm()); sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(1)
