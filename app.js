@@ -747,6 +747,23 @@ function setEditing(on) {
 $('edit').onclick = () => withLock(() => setEditing(true));
 $('done').onclick = () => setEditing(false);
 
+/* ---------- New version ----------
+   The new version is saved in the background, but an open page goes on with the old one. The notice stays out of the phrases,
+   so it never gets in the way of who is speaking, and nothing reloads without a tap */
+let newVersion = false, lastCheck = Date.now();
+function drawUpdate() { $('update').hidden = !newVersion || !$('tab-phrases').hidden || !!openedSub }
+$('updateNow').onclick = () => location.reload();
+function watchUpdates() {
+  const sw = navigator.serviceWorker, old = sw.controller;
+  /* On the first visit there is no old version to replace */
+  if (old) sw.addEventListener('controllerchange', () => { newVersion = true; drawUpdate() });
+  sw.register('sw.js').then(r => {
+    /* An installed app can stay open for days, so it also looks when the person comes back to it */
+    const look = () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 36e5) { lastCheck = Date.now(); r.update().catch(() => {}) } };
+    document.addEventListener('visibilitychange', look); setInterval(look, 36e5);
+  }).catch(() => {});
+}
+
 /* ---------- Tabs and lock ---------- */
 function fitTop() {
   const e = !$('editor').hidden; $('done').hidden = !e;
@@ -758,7 +775,7 @@ function openTab(n) {
   if (n !== 'phrases' && !$('editor').hidden) setEditing(false);
   if (openedSub) { openedSub = ''; drawSub(); if (history.state?.sub) history.back() }
   if (n === 'phrases') { page = 0; drawPhrases() } if (n === 'history') drawRecent();
-  drawStop(); fitTop(); fitField(); notify(''); scrollTo(0, 0);
+  drawStop(); fitTop(); fitField(); drawUpdate(); notify(''); scrollTo(0, 0);
 }
 let afterUnlock = null, holdTimer = 0;
 function withLock(fn) { if (!load('lock', false)) return fn(); afterUnlock = fn; $('unlock').showModal() }
@@ -788,7 +805,7 @@ function closeSub() {
   (document.querySelector('[data-sub="' + id + '"]') || $('install')).focus({preventScroll: true});
 }
 function drawSub() {
-  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub;
+  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub; drawUpdate();
   for (const s of all('.sub')) s.hidden = s.id !== 'sub-' + openedSub;
   if (openedSub) $('subTitle').textContent = t($('sub-' + openedSub).dataset.title);
 }
@@ -1200,4 +1217,4 @@ renderAll(); openTab('phrases');
 if (newStarters().length && neverEdited()) addStarters(newStarters());
 openDatabase().then(tidy).catch(() => {});
 try { navigator.storage?.persist?.().catch(() => {}) } catch (e) {}
-if (!window.nativeApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.nativeApp && 'serviceWorker' in navigator) watchUpdates();

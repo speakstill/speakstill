@@ -1,6 +1,6 @@
 """Opens the app in a browser and checks what people depend on. Run: python3 tests/web.py
 With "webkit" at the end, it checks the essential in the engine of Safari, the only one on iPhones"""
-import base64, functools, http.server, json, os, re, sys, tempfile, threading
+import base64, functools, http.server, json, os, re, shutil, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -167,6 +167,18 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     with n.expect_download(): n.click('#exportCopy')
     n.wait_for_timeout(300); ok('Android: warns that the copy is only on the phone', n.evaluate("load('lastCopy').here") and n.is_visible('#keepCopy')); n.click('#keepCopy'); n.wait_for_timeout(200); ok('Android: goes to the cloud', n.evaluate("shared.length===1&&/^speakstill-.*txt$/.test(shared[0].name)&&!load('lastCopy').here"))
     text = n.evaluate('shared[0].text()'); f = os.path.join(tmp, 'copy.txt'); open(f, 'w').write(text); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and the .txt can be restored', 'Copy restored' in g.evaluate("$('copyStatus').textContent"))
+
+    # A new version: the notice appears away from the phrases, and one tap updates without losing anything
+    site = os.path.join(tmp, 'site'); os.mkdir(site)
+    for f in os.listdir(ROOT):
+        if os.path.isfile(os.path.join(ROOT, f)) and re.search(r'\.(html|css|js|png|webmanifest)$', f): shutil.copy(os.path.join(ROOT, f), site)
+    other = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=site)); threading.Thread(target=other.serve_forever, daemon=True).start()
+    g = browser.new_context(locale='en-US', viewport={'width': 360, 'height': 780}).new_page(); g.goto(f'http://localhost:{other.server_port}/'); g.evaluate('navigator.serviceWorker.ready.then(()=>1)'); g.wait_for_timeout(700)
+    ok('first visit has no update notice', not g.evaluate('newVersion')); g.reload(); g.wait_for_timeout(500); g.evaluate("addPhrase('Mine','talk')"); g.fill('#text', 'Half written')
+    f = os.path.join(site, 'sw.js'); text = open(f, encoding='utf8').read(); open(f, 'w', encoding='utf8').write(re.sub(r"app-v\d+", 'app-v999', text)); open(os.path.join(site, 'app.js'), 'a', encoding='utf8').write('\nwindow.fresh = true;\n')
+    g.evaluate("lastCheck=0;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(1500); ok('the notice stays out of the phrases', g.evaluate('newVersion&&!window.fresh') and not g.is_visible('#update'))
+    g.click('nav [data-tab=history]'); ok('new version: notice in the history', g.is_visible('#update')); g.click('nav [data-tab=settings]'); ok('and in the settings', g.is_visible('#update')); g.click('[data-sub=backup]'); ok('but not inside a subject', not g.is_visible('#update')); g.click('#subBack')
+    g.click('#updateNow'); g.wait_for_timeout(1500); ok('one tap updates and keeps everything', g.evaluate("phrases.some(p=>p.text==='Mine')&&$('text').value==='Half written'&&!newVersion")); other.shutdown(); other.server_close()
 
     c = browser.new_context(); o = c.new_page(); o.goto(URL); o.evaluate('navigator.serviceWorker.ready.then(()=>1)'); o.wait_for_timeout(700); server.shutdown(); server.server_close(); o.reload(); ok('works offline', o.locator('.phrase').count() == PHRASES)
     ok('talks only to itself and ElevenLabs', all(h.startswith('localhost') or h == 'api.elevenlabs.io' for h in contacted), contacted); ok('no errors', not errors, errors); browser.close()
