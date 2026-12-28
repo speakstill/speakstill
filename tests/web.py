@@ -99,8 +99,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g.fill('#text', ''); g.click('.phrase >> nth=0'); ok('a tapped phrase shows', value() == g.evaluate('recent[0]')); g.reload(); g.wait_for_timeout(300); ok('and is not kept as a draft', value() == '')
 
     # Language button
-    g = new(); y = "$('langNow').getBoundingClientRect().top<$('phrases').getBoundingClientRect().top"; ok('language on top on the first visit', g.evaluate(y)); g.click('#langNow'); ok('each language with its own name', g.locator('#langList button').all_inner_texts() == ['English', 'Português', 'Español', '简体中文', 'Français', 'Deutsch', 'Русский', 'Bahasa Indonesia'], g.locator('#langList button').all_inner_texts())
-    g.click('#langList button >> nth=1'); ok('changes the language', g.evaluate('lang') == 'pt' and 'Falar' in g.inner_text('#speak')); g.reload(); g.wait_for_timeout(300); ok('then it goes to the end', g.evaluate('lang') == 'pt' and not g.evaluate(y)); g.evaluate("$('lock').click()"); ok('hidden when locked', not g.is_visible('#langNow'))
+    g = new(); y = "$('langNow').getBoundingClientRect().top<$('phrases').getBoundingClientRect().top"; ok('language on top on the first visit', g.evaluate(y)); g.click('#langNow'); ok('each language with its own name', g.locator('#langList button').all_inner_texts() == g.locator('#lang option').all_inner_texts() == ['Bahasa Indonesia', 'Deutsch', 'English', 'Español', 'Français', 'Português', 'Русский', '简体中文'], g.locator('#langList button').all_inner_texts())
+    g.click('#langList button:has-text("Português")'); ok('changes the language', g.evaluate('lang') == 'pt' and 'Falar' in g.inner_text('#speak')); g.reload(); g.wait_for_timeout(300); ok('then it goes to the end', g.evaluate('lang') == 'pt' and not g.evaluate(y)); g.evaluate("$('lock').click()"); ok('hidden when locked', not g.is_visible('#langNow'))
 
     # History: one sentence can be deleted alone
     g = new(script=TALK); g.evaluate("for(const x of ['One','Private','Three']){say(x);remember(x)};hush();keepSaid('Private')"); g.click('nav [data-tab=history]'); ok('actions are folded', g.locator('.actions').count() == 0)

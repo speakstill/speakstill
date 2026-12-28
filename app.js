@@ -938,7 +938,9 @@ for (const id of ['size', 'theme']) $(id).onchange = () => {
   const v = $(id).value, d = document.documentElement.dataset; save(id, v); v ? d[id] = v : delete d[id]; fitField();
 };
 for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
-$('lang').replaceChildren(...Object.entries(I18N).map(([c, l]) => new Option(l.name, c)));
+/* In alphabetical order, by the name that each language gives itself. The order is the same on every phone: Latin letters, Cyrillic, Chinese */
+const langs = Object.entries(I18N).sort((a, b) => a[1].name.localeCompare(b[1].name, 'en'));
+$('lang').replaceChildren(...langs.map(([c, l]) => new Option(l.name, c)));
 $('lang').onchange = () => { save('langSeen', true); setLang($('lang').value) };
 /* A quick way to change the language, for who cannot read "Settings". No flags: they are of countries, not of languages.
    On the first visit it is at the top. It moves only when the app opens, never under a finger */
@@ -951,7 +953,7 @@ function drawLang() {
   $('langNote').hidden = $('langSmall').hidden = !I18N[lang].review; $('langSmall').textContent = t('unreviewed');
 }
 $('langNow').onclick = () => {
-  $('langList').replaceChildren(...Object.entries(I18N).map(([c, l]) => {
+  $('langList').replaceChildren(...langs.map(([c, l]) => {
     const b = button(l.name, () => { $('langDialog').close(); save('langSeen', true); if (c !== lang) setLang(c) }); b.lang = c === 'zh' ? 'zh-Hans' : c; b.setAttribute('aria-pressed', c === lang); return b;
   }));
   $('langDialog').showModal();
