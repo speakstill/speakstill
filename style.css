@@ -74,6 +74,7 @@ nav button{border:0;border-radius:0;background:none;min-height:66px;border-top:5
 nav button[aria-current="page"]{color:var(--ac);border-top-color:var(--ac)}
 main{max-width:680px;margin:0 auto;padding:12px;display:flex;flex-direction:column}
 main>section{display:flex;flex-direction:column;gap:12px}
+#update{margin-bottom:12px}
 .head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .filters{display:flex;flex-wrap:wrap;gap:6px}
 #filters{display:contents}

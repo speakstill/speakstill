@@ -28,6 +28,10 @@ let lang = I18N[load('lang', '')] ? load('lang', '') : deviceLang();
 /* In the Android app, a text can have its own version, with "App" at the end of the name */
 const t = (k, v = {}) => ((window.nativeApp ? I18N[lang][k + 'App'] : undefined) ?? I18N[lang][k] ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
 const speechLang = () => (navigator.languages || []).find(l => l.length > 2 && l.toLowerCase().startsWith(lang)) || I18N[lang].speech;
+/* Only who has none of our languages needs the translation of the browser */
+if (!load('lang', '') && !(navigator.languages || [navigator.language || 'en']).some(l => I18N[l.slice(0, 2).toLowerCase().replace(/^in$/, 'id')])) {
+  document.documentElement.removeAttribute('translate'); document.documentElement.classList.remove('notranslate'); document.querySelector('meta[name=google]').remove();
+}
 function translatePage() {
   document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : lang;
   for (const e of all('[data-t]')) e.textContent = t(e.dataset.t);
@@ -747,6 +751,23 @@ function setEditing(on) {
 $('edit').onclick = () => withLock(() => setEditing(true));
 $('done').onclick = () => setEditing(false);
 
+/* ---------- New version ----------
+   The new version is saved in the background, but an open page goes on with the old one. The notice stays out of the phrases,
+   so it never gets in the way of who is speaking, and nothing reloads without a tap */
+let newVersion = false, lastCheck = Date.now();
+function drawUpdate() { $('update').hidden = !newVersion || !$('tab-phrases').hidden || !!openedSub }
+$('updateNow').onclick = () => location.reload();
+function watchUpdates() {
+  const sw = navigator.serviceWorker, old = sw.controller;
+  /* On the first visit there is no old version to replace */
+  if (old) sw.addEventListener('controllerchange', () => { newVersion = true; drawUpdate() });
+  sw.register('sw.js').then(r => {
+    /* An installed app can stay open for days, so it also looks when the person comes back to it */
+    const look = () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 36e5) { lastCheck = Date.now(); r.update().catch(() => {}) } };
+    document.addEventListener('visibilitychange', look); setInterval(look, 36e5);
+  }).catch(() => {});
+}
+
 /* ---------- Tabs and lock ---------- */
 function fitTop() {
   const e = !$('editor').hidden; $('done').hidden = !e;
@@ -758,7 +779,7 @@ function openTab(n) {
   if (n !== 'phrases' && !$('editor').hidden) setEditing(false);
   if (openedSub) { openedSub = ''; drawSub(); if (history.state?.sub) history.back() }
   if (n === 'phrases') { page = 0; drawPhrases() } if (n === 'history') drawRecent();
-  drawStop(); fitTop(); fitField(); notify(''); scrollTo(0, 0);
+  drawStop(); fitTop(); fitField(); drawUpdate(); notify(''); scrollTo(0, 0);
 }
 let afterUnlock = null, holdTimer = 0;
 function withLock(fn) { if (!load('lock', false)) return fn(); afterUnlock = fn; $('unlock').showModal() }
@@ -788,7 +809,7 @@ function closeSub() {
   (document.querySelector('[data-sub="' + id + '"]') || $('install')).focus({preventScroll: true});
 }
 function drawSub() {
-  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub;
+  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub; drawUpdate();
   for (const s of all('.sub')) s.hidden = s.id !== 'sub-' + openedSub;
   if (openedSub) $('subTitle').textContent = t($('sub-' + openedSub).dataset.title);
 }
@@ -917,7 +938,9 @@ for (const id of ['size', 'theme']) $(id).onchange = () => {
   const v = $(id).value, d = document.documentElement.dataset; save(id, v); v ? d[id] = v : delete d[id]; fitField();
 };
 for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
-$('lang').replaceChildren(...Object.entries(I18N).map(([c, l]) => new Option(l.name, c)));
+/* In alphabetical order, by the name that each language gives itself. The order is the same on every phone: Latin letters, Cyrillic, Chinese */
+const langs = Object.entries(I18N).sort((a, b) => a[1].name.localeCompare(b[1].name, 'en'));
+$('lang').replaceChildren(...langs.map(([c, l]) => new Option(l.name, c)));
 $('lang').onchange = () => { save('langSeen', true); setLang($('lang').value) };
 /* A quick way to change the language, for who cannot read "Settings". No flags: they are of countries, not of languages.
    On the first visit it is at the top. It moves only when the app opens, never under a finger */
@@ -930,7 +953,7 @@ function drawLang() {
   $('langNote').hidden = $('langSmall').hidden = !I18N[lang].review; $('langSmall').textContent = t('unreviewed');
 }
 $('langNow').onclick = () => {
-  $('langList').replaceChildren(...Object.entries(I18N).map(([c, l]) => {
+  $('langList').replaceChildren(...langs.map(([c, l]) => {
     const b = button(l.name, () => { $('langDialog').close(); save('langSeen', true); if (c !== lang) setLang(c) }); b.lang = c === 'zh' ? 'zh-Hans' : c; b.setAttribute('aria-pressed', c === lang); return b;
   }));
   $('langDialog').showModal();
@@ -1200,4 +1223,4 @@ renderAll(); openTab('phrases');
 if (newStarters().length && neverEdited()) addStarters(newStarters());
 openDatabase().then(tidy).catch(() => {});
 try { navigator.storage?.persist?.().catch(() => {}) } catch (e) {}
-if (!window.nativeApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.nativeApp && 'serviceWorker' in navigator) watchUpdates();
