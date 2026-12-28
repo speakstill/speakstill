@@ -71,6 +71,12 @@ try:
     r = js("Promise.all(['a','b'].map(x=>nativeApp.save(new File([x.repeat(2000000)],'same.json',{type:'application/json'})))).then(()=>'saved',e=>String(e))"); time.sleep(1)
     got = sorted(sh('for f in /sdcard/Download/same*; do echo $(head -c 1 "$f") $(tail -c 1 "$f") $(stat -c %s "$f"); done').split('\n')); ok('two files at once stay whole', [x for x in got if x] == ['a a 2000000', 'b b 2000000'], str(r) + str(got))
     ok('no copy left inside the app', not sh(f'find /data/data/{PKG}/cache/share -name "*.json"').strip(), sh(f'ls -R /data/data/{PKG}/cache/share'))
+    # This one stays for a while in the private folder of the app, because Drive reads it after the share screen closes
+    js("$('cloudCopy').click()")
+    for _ in range(25):
+        time.sleep(1); top = sh('dumpsys activity activities | grep -i resumed')
+        if 'hooser' in top or 'esolver' in top: break
+    ok('copy to the cloud opens the share screen', 'hooser' in top or 'esolver' in top, top + str(js("$('copyStatus').textContent"))); sh('input keyevent BACK'); time.sleep(3); front()
     js("SpeakStillAndroid.speakToFile('../../files/bad','hi','en-US','',1)"); time.sleep(3); ok('file stays in its folder', not sh(f'ls /data/data/{PKG}/files | grep bad').strip())
     js("$('call').click()"); time.sleep(2); ok('rings again', alarm()); media = sh('pidof mediaserver').strip(); sh('kill -9 ' + media); time.sleep(6); seen = sh('logcat -d -s SpeakStill | grep "alarm sound"').strip()
     ok('rings after the sound fails', alarm() and seen and sh('pidof mediaserver').strip() != media, seen)

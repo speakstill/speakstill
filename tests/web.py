@@ -36,6 +36,11 @@ set(window,'speechSynthesis',{speaking:false,pending:false,cancel(){},getVoices:
 for f in ('theme.js', 'i18n.js', 'native.js', 'app.js', 'sw.js'):
     ok('older iPhones can read ' + f, not re.search(r'\(\?<[=!]', open(os.path.join(ROOT, f), encoding='utf8').read()))
 
+# JavaScript accepts a repeated name in silence and keeps only the last text
+for block in re.split(r"\n(?=[a-z]{2}: \{)", open(os.path.join(ROOT, 'i18n.js'), encoding='utf8').read())[1:]:
+    names = re.findall(r"(?:[,{]\s*)(\w+):(?=['\"])", re.sub(r"\n  apple: \{.*", '', block)); twice = {x for x in names if names.count(x) > 1}
+    ok('no text name repeated: ' + block[:2], not twice, twice)
+
 if sys.argv[1:] == ['webkit']:
     with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         # With a folder of its own, because the private mode of Safari does not keep recordings
@@ -141,7 +146,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     n = new(script=INSTALLED, user_agent=IPHONE); ok('iPhone: starts with a normal voice', n.evaluate("$('deviceVoice').selectedOptions[0].text") == 'Samantha')
     n.evaluate("save('source','eleven');save('apiKey','sk_test');save('extVoice','v')"); n.reload(); n.wait_for_timeout(300); n.context.route('https://api.elevenlabs.io/**', lambda r: r.abort())
     n.fill('#text', 'I am here'); n.click('#speak'); n.wait_for_timeout(600); ok('iPhone: speaks when ElevenLabs fails', n.evaluate("heard.join()") == 'I am here', n.evaluate('heard'))
-    n.evaluate("openTab('settings');openSub('backup')"); n.click('#exportCopy'); n.wait_for_timeout(500); ok('iPhone: the copy waits for a tap', n.is_visible('#keepCopy') and not n.evaluate('shared.length')); n.click('#keepCopy'); n.wait_for_timeout(200)
+    n.evaluate("openTab('settings');openSub('backup')"); ok('iPhone: no download in the installed app', not n.is_visible('#exportCopy') and 'Save to Files' in n.inner_text('#cloudHint')); n.click('#cloudCopy'); n.wait_for_timeout(500)
     ok('iPhone: the copy goes through the share sheet', n.evaluate("shared.length===1&&/^speakstill-.*json$/.test(shared[0])") and not n.is_visible('#keepCopy'))
     n.evaluate("putRecording('r','Hi',new Blob(['1'],{type:'audio/wav'})).then(()=>{phrases.push({id:'r',text:'Hi',tag:''});return readRecordings()}).then(()=>openSend('Hi'))"); n.wait_for_timeout(300); ok('iPhone: audio is only shared', n.is_visible('#share') and not n.is_visible('#download'))
     n.evaluate("Object.defineProperty(navigator,'share',{value:async()=>{throw new Error('x')},configurable:true});0"); n.click('#share'); n.wait_for_timeout(100); ok('iPhone: if sharing fails, saving is offered', n.is_visible('#download'))
@@ -160,12 +165,18 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ok('says there is no copy', g.evaluate("$('copyNow').textContent==='Never'") and not g.is_visible('#remind'))
     g.evaluate("for(const x of ['a1','b2','c3','d4','e5'])addPhrase(x,'talk')"); ok('asks for a copy when there is a lot to lose', g.is_visible('#remind')); g.click('#remindNo'); ok('and waits when told so', not g.is_visible('#remind')); g.evaluate("save('copyLater',0);drawOffer()"); g.click('#remindYes'); ok('the notice opens the copy', g.is_visible('#exportCopy'))
     with g.expect_download(): g.click('#exportCopy')
-    g.wait_for_timeout(200); ok('the date appears', g.evaluate("$('copyNow').textContent==='today'&&/today/.test($('copyWhen').textContent)&&$('remind').hidden")); ok('on a computer there is no extra button', not g.is_visible('#keepCopy'))
+    g.wait_for_timeout(200); ok('the date appears', g.evaluate("$('copyNow').textContent==='today'&&/today/.test($('copyWhen').textContent)&&$('remind').hidden")); ok('on a computer there is only one button', not g.is_visible('#cloudCopy') and g.inner_text('#exportCopy') == 'Save a copy')
     g.evaluate("save('lastCopy',{...load('lastCopy'),when:Date.now()-40*864e5});drawCopy();drawOffer()"); ok('old, but nothing new to lose', g.evaluate("$('copyNow').textContent==='40 days ago'&&$('remind').hidden"))
-    n = new(user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36', script="window.shared=[];Object.defineProperty(navigator,'canShare',{value:d=>/txt$/.test(d.files[0].name)});Object.defineProperty(navigator,'share',{value:async d=>{shared.push(d.files[0])}})")
-    n.evaluate("openTab('settings');openSub('backup')")
+    # As in Chrome on Android: canShare says yes to everything, and only the sending refuses what is not in its list
+    ANDROID = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'
+    CHROME = "window.shared=[];window.broken=false;Object.defineProperty(navigator,'canShare',{value:()=>true});Object.defineProperty(navigator,'share',{value:async d=>{const f=d.files[0];if(broken||!/\\.txt$/.test(f.name)||f.type!=='text/plain')throw new DOMException('Permission denied','NotAllowedError');shared.push(f)}})"
+    n = new(user_agent=ANDROID, script=CHROME); n.evaluate("openTab('settings');openSub('backup')"); ok('Android: cloud or phone, from the start', n.is_visible('#cloudCopy') and n.inner_text('#exportCopy') == '📱 Save on this phone' and 'Drive' in n.inner_text('#cloudHint'))
     with n.expect_download(): n.click('#exportCopy')
-    n.wait_for_timeout(300); ok('Android: warns that the copy is only on the phone', n.evaluate("load('lastCopy').here") and n.is_visible('#keepCopy')); n.click('#keepCopy'); n.wait_for_timeout(200); ok('Android: goes to the cloud', n.evaluate("shared.length===1&&/^speakstill-.*txt$/.test(shared[0].name)&&!load('lastCopy').here"))
+    n.wait_for_timeout(300); ok('Android: warns that the copy is only on the phone', n.evaluate("load('lastCopy').here")); n.click('#cloudCopy'); n.wait_for_timeout(400); ok('Android: one tap to the cloud', n.evaluate("shared.length===1&&/^speakstill-.*txt$/.test(shared[0].name)&&!load('lastCopy').here") and not n.is_visible('#keepCopy'), n.inner_text('#copyStatus'))
+    with n.expect_download(): n.click('#exportCopy')
+    n.wait_for_timeout(300); ok('a copy here does not undo the one in the cloud', n.evaluate("!load('lastCopy').here"))
+    n.evaluate("Object.defineProperty(navigator,'userActivation',{value:{isActive:false},configurable:true});0"); n.click('#cloudCopy'); n.wait_for_timeout(400); ok('a slow copy asks for one more tap', n.is_visible('#keepCopy') and n.evaluate('shared.length') == 1); n.click('#keepCopy'); n.wait_for_timeout(200); ok('and then it goes', n.evaluate('shared.length') == 2 and not n.is_visible('#keepCopy'))
+    n.evaluate("broken=true;save('lastCopy',null)"); n.click('#cloudCopy'); n.wait_for_timeout(400); n.click('#keepCopy'); n.wait_for_timeout(200); ok('if the phone refuses, it says what to do and marks nothing', 'could not be sent' in n.inner_text('#copyStatus') and n.evaluate("load('lastCopy',null)===null"))
     text = n.evaluate('shared[0].text()'); f = os.path.join(tmp, 'copy.txt'); open(f, 'w').write(text); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and the .txt can be restored', 'Copy restored' in g.evaluate("$('copyStatus').textContent"))
 
     # The browser must not translate what is already in the person's language

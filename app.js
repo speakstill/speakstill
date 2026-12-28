@@ -19,6 +19,8 @@ function button(label, action, name, className = '') {
   return b;
 }
 
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /Android/.test(navigator.userAgent);
+
 /* ---------- Language ---------- */
 function deviceLang() {
   for (const l of navigator.languages || [navigator.language || 'en']) { const c = l.slice(0, 2).toLowerCase().replace(/^in$/, 'id'); if (I18N[c]) return c }
@@ -997,29 +999,39 @@ function drawCopy() {
   const x = last && new Intl.RelativeTimeFormat(lang, {numeric: 'auto'}).format(-Math.max(0, Math.round((day(Date.now()) - day(last.when)) / DAY)), 'day');
   $('copyNow').textContent = x || t('copyNever'); $('copyWhen').textContent = last ? t('lastCopy', {x}) + (last.here ? ' ' + t('onlyHere') : '') : t('noCopyYet');
 }
-/* Chrome does not share .json files, so there the same copy goes as .txt */
-function toShare(f) { if (canShare(f)) return f; const g = new File([f], f.name.replace(/json$/, 'txt'), {type: 'text/plain'}); return canShare(g) ? g : null }
-$('exportCopy').onclick = async () => {
-  $('exportCopy').disabled = true; /* two copies at the same time could damage each other */
-  $('keepCopy').hidden = true;
-  try {
-    const full = $('copyAll').checked, phone = isApple || isAndroid, [file, r] = await makeCopy(full), numbers = {n: phrases.length, r};
-    if (noDownloads() && canShare(file)) return offerFile(file, numbers, full);
-    await downloadFile(file); $('copyStatus').textContent = t('copySaved', numbers); if (full) markCopy(phone);
-    /* In Downloads the copy is lost together with the phone, so the next tap takes it to the person's own cloud */
-    const f = phone && full && toShare(file); if (f) offerFile(f, numbers, full, true);
-  } catch (e) { console.error('backup', e); $('copyStatus').textContent = t('copyFailed') }
-  finally { $('exportCopy').disabled = false }
-};
-/* The share sheet opens only right after a tap, and a large copy takes longer than that to be made. So it has its own button */
-function offerFile(file, numbers, full, cloud) {
-  $('keepCopy').hidden = false; $('keepCopy').textContent = t(cloud ? 'keepCloud' : 'keepCopy');
-  if (!cloud) $('copyStatus').textContent = t('copyReady', {x: t('quoted', {x: t('keepCopy')})});
-  $('keepCopy').onclick = async () => {
-    try { await navigator.share({files: [file]}); $('keepCopy').hidden = true; $('copyStatus').textContent = t('copyKept', numbers); if (full) markCopy(false) }
-    catch (e) { if (e.name !== 'AbortError') $('copyStatus').textContent = t('copyFailed') }
-  };
+/* The cloud is the person's own, through the share sheet of the phone. Chrome on Android refuses .json files, although canShare says yes,
+   and anything above 50 MB. So there the same copy goes as .txt */
+const isPhone = isApple || isAndroid, chromeRules = isAndroid && !window.nativeApp;
+const toShare = f => chromeRules ? new File([f], f.name.replace(/json$/, 'txt'), {type: 'text/plain'}) : f;
+const cloudWorks = isPhone && canShare(toShare(new File(['{}'], 'copy.json', {type: 'application/json'})));
+function drawCopyButtons() {
+  $('cloudCopy').hidden = $('cloudHint').hidden = !cloudWorks; $('cloudCopy').textContent = t('cloudCopy', {x: isApple ? 'iCloud, Google Drive' : 'Google Drive'});
+  $('cloudHint').textContent = t('cloudHint', {x: isApple ? t('quoted', {x: t('saveToFiles')}) : 'Drive'});
+  $('exportCopy').hidden = cloudWorks && noDownloads(); $('exportCopy').textContent = t(cloudWorks ? 'hereCopy' : 'saveCopy');
 }
+async function saveCopy(send) {
+  $('exportCopy').disabled = $('cloudCopy').disabled = true; /* two copies at the same time could damage each other */
+  $('keepCopy').hidden = true; $('copyStatus').textContent = '';
+  try {
+    const full = $('copyAll').checked, [file, r] = await makeCopy(full), numbers = {n: phrases.length, r};
+    await send(file, numbers, full);
+  } catch (e) { console.error('backup', e); $('copyStatus').textContent = t('copyFailed') }
+  finally { $('exportCopy').disabled = $('cloudCopy').disabled = false }
+}
+$('exportCopy').onclick = () => saveCopy(async (file, numbers, full) => {
+  /* If the cloud already has everything, one more copy here does not make it "only on this phone" */
+  const last = load('lastCopy', null), inCloud = last && !last.here && ownThings().every(x => last.seen.includes(x[0]));
+  await downloadFile(file); $('copyStatus').textContent = t('copySaved', numbers); if (full) markCopy(isPhone && !inCloud);
+});
+$('cloudCopy').onclick = () => saveCopy(async (file, numbers, full) => {
+  const f = toShare(file), failed = () => { $('copyStatus').textContent = t(noDownloads() ? 'copyFailed' : 'cloudFailed') };
+  if (chromeRules && f.size > 50 * 1024 * 1024) return failed();
+  const share = async () => { await navigator.share({files: [f]}); $('keepCopy').hidden = true; $('copyStatus').textContent = t('copyKept', numbers); if (full) markCopy(false) };
+  /* The share sheet opens only right after a tap. A large copy takes longer than that to be made, and then it needs one more tap */
+  try { if (navigator.userActivation?.isActive === false) throw new Error('late'); return await share() } catch (e) { if (e.name === 'AbortError') return; console.warn('share', e) }
+  $('copyStatus').textContent = t('copyReady', {x: t('quoted', {x: t('keepCopy')})}); $('keepCopy').hidden = false; $('keepCopy').scrollIntoView({block: 'nearest'});
+  $('keepCopy').onclick = () => share().catch(e => { if (e.name !== 'AbortError') { console.warn('share', e); $('keepCopy').hidden = true; failed() } });
+});
 const fromDataUrl = s => { const head = /^data:([^,]{0,100});base64,/.exec(s); if (!head) throw new Error('audio'); return new Blob([Uint8Array.from(atob(s.slice(head[0].length)), c => c.charCodeAt(0))], {type: audioType(head[1])}) };
 const isText = s => typeof s === 'string' && !!s.trim();
 /* Nothing was changed since the first launch, so a full copy can take the place of the starter phrases */
@@ -1128,7 +1140,6 @@ $('copyFile').onchange = async () => {
 
 /* ---------- Put the app on the home screen. Android lets a button do it; on iPhone only the person can, so it shows the steps ---------- */
 let installer = null;
-const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /Android/.test(navigator.userAgent);
 const isInstalled = () => !!window.nativeApp || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 /* Apple does not let a page install itself, so the steps must match what the person sees. They change with the version of Safari,
    and in the browser inside other apps there is no way at all */
@@ -1214,7 +1225,7 @@ function renderAll() {
   translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
   fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
-  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); drawCopy(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
+  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); drawCopy(); drawCopyButtons(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }
 for (const [id, d] of [['source', 'device'], ['rate', 1], ['size', ''], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
 $('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('simple').checked = load('simple', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);
