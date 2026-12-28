@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
 <!-- The page may only run its own files and talk to ElevenLabs. Do not loosen this without a good reason -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.elevenlabs.io; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- The app is already in the person's language. Chrome took the Portuguese "Cores" (colours) for English and showed "Núcleos",
+     and a phrase changed like that would show one thing and say another. app.js allows it again for languages that we do not have -->
+<meta name="google" content="notranslate">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SpeakStill: free text-to-speech app for people who cannot speak</title>

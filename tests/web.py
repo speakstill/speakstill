@@ -168,6 +168,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     n.wait_for_timeout(300); ok('Android: warns that the copy is only on the phone', n.evaluate("load('lastCopy').here") and n.is_visible('#keepCopy')); n.click('#keepCopy'); n.wait_for_timeout(200); ok('Android: goes to the cloud', n.evaluate("shared.length===1&&/^speakstill-.*txt$/.test(shared[0].name)&&!load('lastCopy').here"))
     text = n.evaluate('shared[0].text()'); f = os.path.join(tmp, 'copy.txt'); open(f, 'w').write(text); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and the .txt can be restored', 'Copy restored' in g.evaluate("$('copyStatus').textContent"))
 
+    # The browser must not translate what is already in the person's language
+    for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
+
     # A new version: the notice appears away from the phrases, and one tap updates without losing anything
     site = os.path.join(tmp, 'site'); os.mkdir(site)
     for f in os.listdir(ROOT):
