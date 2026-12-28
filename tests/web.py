@@ -36,6 +36,11 @@ set(window,'speechSynthesis',{speaking:false,pending:false,cancel(){},getVoices:
 for f in ('theme.js', 'i18n.js', 'native.js', 'app.js', 'sw.js'):
     ok('older iPhones can read ' + f, not re.search(r'\(\?<[=!]', open(os.path.join(ROOT, f), encoding='utf8').read()))
 
+# JavaScript accepts a repeated name in silence and keeps only the last text
+for block in re.split(r"\n(?=[a-z]{2}: \{)", open(os.path.join(ROOT, 'i18n.js'), encoding='utf8').read())[1:]:
+    names = re.findall(r"(?:[,{]\s*)(\w+):(?=['\"])", re.sub(r"\n  apple: \{.*", '', block)); twice = {x for x in names if names.count(x) > 1}
+    ok('no text name repeated: ' + block[:2], not twice, twice)
+
 if sys.argv[1:] == ['webkit']:
     with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         # With a folder of its own, because the private mode of Safari does not keep recordings

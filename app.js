@@ -1024,7 +1024,7 @@ $('exportCopy').onclick = () => saveCopy(async (file, numbers, full) => {
   await downloadFile(file); $('copyStatus').textContent = t('copySaved', numbers); if (full) markCopy(isPhone && !inCloud);
 });
 $('cloudCopy').onclick = () => saveCopy(async (file, numbers, full) => {
-  const f = toShare(file), failed = () => { $('copyStatus').textContent = t('shareFailed') };
+  const f = toShare(file), failed = () => { $('copyStatus').textContent = t(noDownloads() ? 'copyFailed' : 'cloudFailed') };
   if (chromeRules && f.size > 50 * 1024 * 1024) return failed();
   const share = async () => { await navigator.share({files: [f]}); $('keepCopy').hidden = true; $('copyStatus').textContent = t('copyKept', numbers); if (full) markCopy(false) };
   /* The share sheet opens only right after a tap. A large copy takes longer than that to be made, and then it needs one more tap */
