@@ -69,12 +69,22 @@ function card([id, name, kind, mb, engine, dir, sid, license]) {
 }
 $('phrase').replaceChildren(...PHRASES.map((p, i) => new Option(p, i))); $('text').value = PHRASES[0]; $('phrase').onchange = () => { $('text').value = PHRASES[$('phrase').value] };
 for (const [title, about, voices] of GROUPS) $('list').append(make('div', {}, make('h2', {textContent: title}), make('p', {className: 'mut', textContent: about})), ...voices.map(card));
-$('phone').onclick = () => {
-  stopAll(); const u = new SpeechSynthesisUtterance($('text').value), v = speechSynthesis.getVoices().find(v => /^pt[-_]BR/i.test(v.lang)); u.lang = 'pt-BR'; if (v) u.voice = v; speechSynthesis.speak(u);
-};
+/* Every Portuguese voice that the phone shows to pages, and two tests: the default one, and a lower tone */
+function speak(voice, pitch = 1) {
+  stopAll(); const u = new SpeechSynthesisUtterance($('text').value); u.lang = 'pt-BR'; u.pitch = pitch; if (voice) u.voice = voice;
+  u.onerror = e => { if (!/interrupted|canceled/.test(e.error)) $('phoneNote').textContent = 'A voz falhou: ' + e.error }; speechSynthesis.speak(u);
+}
+let phoneVoices = [];
+function drawPhone() {
+  phoneVoices = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang));
+  const say = (text, ...a) => { const b = make('button', {type: 'button', textContent: text}); b.onclick = () => speak(...a); return b }, br = phoneVoices.find(v => /^pt[-_]BR/i.test(v.lang));
+  $('phoneList').replaceChildren(...phoneVoices.map(v => say(v.name + (/BR/i.test(v.lang) ? '' : ' (' + v.lang + ')'), v)), ...(br ? [say(br.name + ', tom grave', br, .6)] : []));
+  $('phoneNote').textContent = phoneVoices.length ? '' : 'Este navegador não mostrou nenhuma voz em português.';
+}
+if (window.speechSynthesis) { drawPhone(); speechSynthesis.onvoiceschanged = drawPhone; setTimeout(drawPhone, 1500); $('phone').onclick = () => speak() } else $('phone').disabled = true;
 $('copy').onclick = async () => {
   const lines = GROUPS.flatMap(g => g[2]).filter(v => marks[v[0]]).map(([id, name]) => { const m = marks[id]; return `${name}: ${m.vote || 'sem nota'}${m.made ? `, criou ${m.length} s em ${m.made} s` : ''}${m.load ? `, abriu em ${m.load} s` : ''}${m.error ? `, erro: ${m.error}` : ''}` });
-  const text = 'Teste de vozes\n' + (lines.join('\n') || 'Nada marcado ainda') + '\nAparelho: ' + navigator.userAgent;
+  const text = 'Teste de vozes\n' + (lines.join('\n') || 'Nada marcado ainda') + '\nVozes do aparelho: ' + (phoneVoices.map(v => v.name).join(', ') || 'nenhuma') + '\nAparelho: ' + navigator.userAgent;
   try { await navigator.clipboard.writeText(text); $('note').textContent = 'Copiado. Agora é só colar na conversa.' } catch (e) { $('note').textContent = text }
 };
 $('clean').onclick = async () => { worker?.terminate(); worker = null; loaded = ''; await caches.delete('vozes-1').catch(() => {}); document.querySelector('.card.on')?.classList.remove('on'); $('note').textContent = 'Vozes apagadas deste aparelho.' };

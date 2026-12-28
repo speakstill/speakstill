@@ -33,7 +33,13 @@ progress{width:100%;height:10px;accent-color:var(--ac)}.state:empty{display:none
     <label>Frase das amostras<select id="phrase"></select></label>
     <p class="mut">“Ouvir amostra” toca um áudio pronto. “Testar neste aparelho” baixa a voz uma vez e cria o áudio aqui, com o texto abaixo.</p>
     <label>Texto do teste<textarea id="text" rows="3"></textarea></label>
-    <button id="phone">Ouvir a voz do próprio aparelho</button>
+  </div>
+  <div class="card">
+    <h3>Vozes do próprio aparelho</h3>
+    <p class="mut">Falam o texto acima. “Padrão” não escolhe voz nenhuma: usa a que estiver marcada nos ajustes do celular. No iPhone: Ajustes, Acessibilidade, Conteúdo Falado, Vozes, Português (Brasil), Felipe.</p>
+    <button id="phone" class="go">Padrão do aparelho</button>
+    <div id="phoneList" class="two"></div>
+    <p id="phoneNote" class="mut" role="status"></p>
   </div>
   <div id="list" style="display:contents"></div>
   <div class="card">
