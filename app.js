@@ -21,7 +21,7 @@ function button(label, action, name, className = '') {
 
 /* ---------- Language ---------- */
 function deviceLang() {
-  for (const l of navigator.languages || [navigator.language || 'en']) { const c = l.slice(0, 2).toLowerCase(); if (I18N[c]) return c }
+  for (const l of navigator.languages || [navigator.language || 'en']) { const c = l.slice(0, 2).toLowerCase().replace(/^in$/, 'id'); if (I18N[c]) return c }
   return 'en';
 }
 let lang = I18N[load('lang', '')] ? load('lang', '') : deviceLang();
@@ -249,7 +249,8 @@ function pieces(text) {
 /* Apple devices also list joke voices and very robotic ones. They go to the end, because the first of the list speaks until someone chooses */
 const oddVoice = v => /eloquence/i.test(v.voiceURI) || /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Eddy|Flo|Fred|Good News|Grandma|Grandpa|Jacques|Jester|Junior|Kathy|Organ|Ralph|Reed|Rocko|Sandy|Shelley|Superstar|Trinoids|Whisper|Wobble|Zarvox)\b/.test(v.name);
 function deviceVoices() {
-  const re = lang === 'zh' ? /^(zh|cmn)\b/i : new RegExp('^' + lang + '\\b', 'i'), code = v => v.lang.replace(/_/g, '-');
+  /* Old phones call Indonesian "in" */
+  const re = lang === 'zh' ? /^(zh|cmn)\b/i : lang === 'id' ? /^(id|in)\b/i : new RegExp('^' + lang + '\\b', 'i'), code = v => v.lang.replace(/_/g, '-');
   const best = speechLang().toLowerCase();
   return speechSynthesis.getVoices().filter(v => re.test(code(v))).sort((a, b) => oddVoice(a) - oddVoice(b) || (code(b).toLowerCase() === best) - (code(a).toLowerCase() === best));
 }
@@ -913,6 +914,8 @@ if (langFirst) $('view').prepend($('langRow'));
 function drawLang() {
   $('langNow').textContent = '🌐 ' + I18N[lang].name; $('langNow').setAttribute('aria-label', t('language') + ': ' + I18N[lang].name);
   $('langRow').hidden = load('lock', false);
+  /* An honest notice: these texts can be said in an emergency */
+  $('langNote').hidden = $('langSmall').hidden = !I18N[lang].review; $('langSmall').textContent = t('unreviewed');
 }
 $('langNow').onclick = () => {
   $('langList').replaceChildren(...Object.entries(I18N).map(([c, l]) => {
