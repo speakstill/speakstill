@@ -983,7 +983,7 @@ async function makeCopy(everything) {
   /* In pieces, because all the audio in a single text could be too much for the phone */
   const list = (name, items) => [',"' + name + '":[', ...items.flatMap((x, i) => i ? [',', x] : [x]), ']'];
   const parts = [JSON.stringify(data).slice(0, -1), ...list('recordings', recs), ...list('audios', audios), '}'];
-  return [new File(parts, 'speakstill-' + new Date().toLocaleDateString('sv') + '.json', {type: 'application/json'}), recs.length];
+  return [new File(parts, copyName(), {type: 'application/json'}), recs.length];
 }
 /* When the last full copy was made and what it had, as short numbers, to know how much is new since then */
 const DAY = 864e5, sig = x => { let h = 5381; for (const c of x) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h };
@@ -1002,12 +1002,18 @@ function drawCopy() {
 /* The cloud is the person's own, through the share sheet of the phone. Chrome on Android refuses .json files, although canShare says yes,
    and anything above 50 MB. So there the same copy goes as .txt */
 const isPhone = isApple || isAndroid, chromeRules = isAndroid && !window.nativeApp;
+const copyName = () => 'speakstill-' + new Date().toLocaleDateString('sv') + '.json';
 const toShare = f => chromeRules ? new File([f], f.name.replace(/json$/, 'txt'), {type: 'text/plain'}) : f;
 const cloudWorks = isPhone && canShare(toShare(new File(['{}'], 'copy.json', {type: 'application/json'})));
+/* Chrome 132 and later opens the save screen of Android, which has both Drive and the folders of the phone, and accepts .json.
+   It also keeps the copy away from the people in the share screen. If it fails, the two older buttons come back */
+let saveScreen = chromeRules && typeof window.showSaveFilePicker === 'function';
+const two = () => cloudWorks && !saveScreen;
 function drawCopyButtons() {
-  $('cloudCopy').hidden = $('cloudHint').hidden = !cloudWorks; $('cloudCopy').textContent = t('cloudCopy', {x: isApple ? 'iCloud, Google Drive' : 'Google Drive'});
+  $('placeHint').hidden = !saveScreen; $('exportCopy').classList.toggle('primary', saveScreen);
+  $('cloudCopy').hidden = $('cloudHint').hidden = !two(); $('cloudCopy').textContent = t('cloudCopy', {x: isApple ? 'iCloud, Google Drive' : 'Google Drive'});
   $('cloudHint').textContent = t('cloudHint', {x: isApple ? t('quoted', {x: t('saveToFiles')}) : 'Drive'});
-  $('exportCopy').hidden = cloudWorks && noDownloads(); $('exportCopy').textContent = t(cloudWorks ? 'hereCopy' : 'saveCopy');
+  $('exportCopy').hidden = cloudWorks && noDownloads(); $('exportCopy').textContent = t(two() ? 'hereCopy' : 'saveCopy');
 }
 async function saveCopy(send) {
   $('exportCopy').disabled = $('cloudCopy').disabled = true; /* two copies at the same time could damage each other */
@@ -1018,7 +1024,19 @@ async function saveCopy(send) {
   } catch (e) { console.error('backup', e); $('copyStatus').textContent = t('copyFailed') }
   finally { $('exportCopy').disabled = $('cloudCopy').disabled = false }
 }
-$('exportCopy').onclick = () => saveCopy(async (file, numbers, full) => {
+/* The screen opens only right after a tap, so the place comes first and the copy is made after it */
+async function saveInPlace() {
+  $('copyStatus').textContent = ''; let place;
+  try { place = await showSaveFilePicker({id: 'copy', suggestedName: copyName()}) }
+  catch (e) { if (e.name !== 'AbortError') placeFailed(e); return }
+  await saveCopy(async (file, numbers, full) => {
+    try { const w = await place.createWritable(); await w.write(file); await w.close() } catch (e) { place.remove?.().catch(() => {}); return placeFailed(e) }
+    /* The page is not told which folder it was, so it does not say that the copy is in the cloud or only here */
+    $('copyStatus').textContent = t('copyKept', numbers); if (full) markCopy(false);
+  });
+}
+function placeFailed(e) { console.warn('save screen', e); saveScreen = false; drawCopyButtons(); $('copyStatus').textContent = t('placeFailed') }
+$('exportCopy').onclick = () => saveScreen ? saveInPlace() : saveCopy(async (file, numbers, full) => {
   /* If the cloud already has everything, one more copy here does not make it "only on this phone" */
   const last = load('lastCopy', null), inCloud = last && !last.here && ownThings().every(x => last.seen.includes(x[0]));
   await downloadFile(file); $('copyStatus').textContent = t('copySaved', numbers); if (full) markCopy(isPhone && !inCloud);
