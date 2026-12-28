@@ -147,6 +147,27 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     n.evaluate("Object.defineProperty(navigator,'share',{value:async()=>{throw new Error('x')},configurable:true});0"); n.click('#share'); n.wait_for_timeout(100); ok('iPhone: if sharing fails, saving is offered', n.is_visible('#download'))
     n = new(); n.evaluate("window.a='One, two; three. '.repeat(40)+'x'.repeat(400)+'，好'.repeat(100);0"); ok('long texts lose nothing', n.evaluate("pieces(a).join('')===a&&pieces(a).every(x=>x.length<=180)"))
 
+    # Installing on an iPhone: the steps are the ones the person sees
+    old_iphone, facebook = IPHONE, IPHONE.split(' Version')[0] + ' Mobile/15E148 [FBAN/FBIOS]'
+    for ua, icons in [(old_iphone, 'share plus check phone'), (IPHONE.replace('Version/18', 'Version/26'), 'dots share plus check phone'), (IPHONE.replace('Version/18', 'Version/27'), 'lines share plus check phone'), (IPHONE.replace('Version/18.0', 'CriOS/140.0'), 'share plus check phone'), (facebook, 'compass')]:
+        g = new(user_agent=ua); g.click('#welcomeInstall'); got = g.evaluate("[...document.querySelectorAll('#installSteps use')].map(e=>e.getAttribute('href').slice(3)).join(' ')"); ok('steps: ' + icons, got == icons and g.is_visible('#installSteps') and g.is_visible('#copyAddress') == (ua == facebook), got)
+
+    # First visit
+    g = new(); ok('explains itself on the first visit', g.is_visible('#welcome') and not g.is_visible('#welcomeInstall')); g.click('#gotIt'); g.reload(); g.wait_for_timeout(300); ok('and only once', not g.is_visible('#welcome'))
+    g.evaluate("say('Hi');remember('Hi')")
+
+    # Copies: the date, the notice and the cloud
+    ok('says there is no copy', g.evaluate("$('copyNow').textContent==='Never'") and not g.is_visible('#remind'))
+    g.evaluate("for(const x of ['a1','b2','c3','d4','e5'])addPhrase(x,'talk')"); ok('asks for a copy when there is a lot to lose', g.is_visible('#remind')); g.click('#remindNo'); ok('and waits when told so', not g.is_visible('#remind')); g.evaluate("save('copyLater',0);drawOffer()"); g.click('#remindYes'); ok('the notice opens the copy', g.is_visible('#exportCopy'))
+    with g.expect_download(): g.click('#exportCopy')
+    g.wait_for_timeout(200); ok('the date appears', g.evaluate("$('copyNow').textContent==='today'&&/today/.test($('copyWhen').textContent)&&$('remind').hidden")); ok('on a computer there is no extra button', not g.is_visible('#keepCopy'))
+    g.evaluate("save('lastCopy',{...load('lastCopy'),when:Date.now()-40*864e5});drawCopy();drawOffer()"); ok('old, but nothing new to lose', g.evaluate("$('copyNow').textContent==='40 days ago'&&$('remind').hidden"))
+    n = new(user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36', script="window.shared=[];Object.defineProperty(navigator,'canShare',{value:d=>/txt$/.test(d.files[0].name)});Object.defineProperty(navigator,'share',{value:async d=>{shared.push(d.files[0])}})")
+    n.evaluate("openTab('settings');openSub('backup')")
+    with n.expect_download(): n.click('#exportCopy')
+    n.wait_for_timeout(300); ok('Android: warns that the copy is only on the phone', n.evaluate("load('lastCopy').here") and n.is_visible('#keepCopy')); n.click('#keepCopy'); n.wait_for_timeout(200); ok('Android: goes to the cloud', n.evaluate("shared.length===1&&/^speakstill-.*txt$/.test(shared[0].name)&&!load('lastCopy').here"))
+    text = n.evaluate('shared[0].text()'); f = os.path.join(tmp, 'copy.txt'); open(f, 'w').write(text); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and the .txt can be restored', 'Copy restored' in g.evaluate("$('copyStatus').textContent"))
+
     c = browser.new_context(); o = c.new_page(); o.goto(URL); o.evaluate('navigator.serviceWorker.ready.then(()=>1)'); o.wait_for_timeout(700); server.shutdown(); server.server_close(); o.reload(); ok('works offline', o.locator('.phrase').count() == PHRASES)
     ok('talks only to itself and ElevenLabs', all(h.startswith('localhost') or h == 'api.elevenlabs.io' for h in contacted), contacted); ok('no errors', not errors, errors); browser.close()
 print('failed:', bad); sys.exit(bool(bad))
