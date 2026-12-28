@@ -157,7 +157,7 @@ async function forgetSpoken(only) {
 }
 const clearStores = (...names) => db(names, 'readwrite', (...stores) => { for (const s of stores) s.clear() });
 async function tidy() {
-  await readRecordings();
+  await readRecordings(); drawOffer();
   /* Ready-made phrases corrected by a native speaker: who has the first text gets the new one, unless there is a recording of it */
   const corrected = [...phrases, ...trashed].filter(p => p.k && FIRST_TEXTS[p.k] === p.text && !recordings.has(p.id));
   if (corrected.length) { for (const p of corrected) p.text = I18N.zh.phraseSet[p.k]; save('phrases', phrases); save('trashed', trashed); drawPhrases() }
@@ -706,7 +706,19 @@ const newStarters = () => missingStarters().filter(x => !offered.includes(x.k));
 /* The person never changed, moved or deleted a phrase */
 const neverEdited = () => !trashed.length && phrases.map(p => p.k + ' ' + p.tag + ' ' + p.text).join('|') === starters().filter(x => offered.includes(x.k)).map(x => x.k + ' ' + x.tag + ' ' + x.text).join('|');
 const closeOffer = () => { offered = [...new Set([...offered, ...allStarters()])]; save('offered', offered) };
-function drawOffer() { const n = newStarters().length; $('offer').hidden = !n || load('simple', false) || load('lock', false); $('offerText').textContent = t('offer', {n}) }
+/* One notice at a time, and none for who uses the simple or the locked screen */
+function drawOffer() {
+  const n = newStarters().length, quiet = load('simple', false) || load('lock', false);
+  $('welcome').hidden = quiet || load('welcomed', false) || !untouched(); $('welcomeInstall').hidden = $('installBox').hidden;
+  $('offer').hidden = quiet || !n || !$('welcome').hidden; $('offerText').textContent = t('offer', {n});
+  $('remind').hidden = quiet || !$('welcome').hidden || !$('offer').hidden || !needsCopy();
+}
+const greeted = () => { save('welcomed', true); drawOffer() };
+$('gotIt').onclick = greeted;
+$('welcomeGuide').onclick = () => { greeted(); openTab('settings'); openSub('guide') };
+$('welcomeInstall').onclick = () => { if (!installer) openTab('settings'); $('install').click() };
+$('remindYes').onclick = () => { openTab('settings'); openSub('backup') };
+$('remindNo').onclick = () => { save('copyLater', Date.now()); drawOffer() };
 $('offerYes').onclick = () => addStarters(newStarters());
 $('offerNo').onclick = () => { closeOffer(); drawOffer() };
 $('addReady').onclick = () => addStarters(missingStarters());
@@ -948,21 +960,40 @@ async function makeCopy(everything) {
   const parts = [JSON.stringify(data).slice(0, -1), ...list('recordings', recs), ...list('audios', audios), '}'];
   return [new File(parts, 'speakstill-' + new Date().toLocaleDateString('sv') + '.json', {type: 'application/json'}), recs.length];
 }
+/* When the last full copy was made and what it had, as short numbers, to know how much is new since then */
+const DAY = 864e5, sig = x => { let h = 5381; for (const c of x) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h };
+const ownThings = () => [...phrases.filter(p => !(p.k && p.text === I18N[lang].phraseSet[p.k])).map(p => [sig(p.text), 1]), ...[...recordings].map(([id, x]) => [sig('r' + id + x), 3])];
+function needsCopy() {
+  const last = load('lastCopy', null), seen = new Set(last?.seen || []), now = Date.now();
+  /* A recording counts more: a voice that is gone cannot be recorded again */
+  return ownThings().reduce((n, [x, w]) => n + (seen.has(x) ? 0 : w), 0) >= 5 && now - (last?.when || 0) > 7 * DAY && now - load('copyLater', 0) > 14 * DAY;
+}
+function markCopy(here, when = Date.now()) { save('lastCopy', {when, here, seen: ownThings().map(x => x[0])}); drawCopy(); drawOffer() }
+function drawCopy() {
+  const last = load('lastCopy', null), day = x => new Date(x).setHours(0, 0, 0, 0);
+  const x = last && new Intl.RelativeTimeFormat(lang, {numeric: 'auto'}).format(-Math.max(0, Math.round((day(Date.now()) - day(last.when)) / DAY)), 'day');
+  $('copyNow').textContent = x || t('copyNever'); $('copyWhen').textContent = last ? t('lastCopy', {x}) + (last.here ? ' ' + t('onlyHere') : '') : t('noCopyYet');
+}
+/* Chrome does not share .json files, so there the same copy goes as .txt */
+function toShare(f) { if (canShare(f)) return f; const g = new File([f], f.name.replace(/json$/, 'txt'), {type: 'text/plain'}); return canShare(g) ? g : null }
 $('exportCopy').onclick = async () => {
   $('exportCopy').disabled = true; /* two copies at the same time could damage each other */
   $('keepCopy').hidden = true;
   try {
-    const [file, r] = await makeCopy($('copyAll').checked);
-    if (noDownloads() && canShare(file)) return offerFile(file, {n: phrases.length, r});
-    await downloadFile(file); $('copyStatus').textContent = t('copySaved', {n: phrases.length, r});
+    const full = $('copyAll').checked, phone = isApple || isAndroid, [file, r] = await makeCopy(full), numbers = {n: phrases.length, r};
+    if (noDownloads() && canShare(file)) return offerFile(file, numbers, full);
+    await downloadFile(file); $('copyStatus').textContent = t('copySaved', numbers); if (full) markCopy(phone);
+    /* In Downloads the copy is lost together with the phone, so the next tap takes it to the person's own cloud */
+    const f = phone && full && toShare(file); if (f) offerFile(f, numbers, full, true);
   } catch (e) { console.error('backup', e); $('copyStatus').textContent = t('copyFailed') }
   finally { $('exportCopy').disabled = false }
 };
 /* The share sheet opens only right after a tap, and a large copy takes longer than that to be made. So it has its own button */
-function offerFile(file, numbers) {
-  $('keepCopy').hidden = false; $('copyStatus').textContent = t('copyReady', {x: t('quoted', {x: t('keepCopy')})});
+function offerFile(file, numbers, full, cloud) {
+  $('keepCopy').hidden = false; $('keepCopy').textContent = t(cloud ? 'keepCloud' : 'keepCopy');
+  if (!cloud) $('copyStatus').textContent = t('copyReady', {x: t('quoted', {x: t('keepCopy')})});
   $('keepCopy').onclick = async () => {
-    try { await navigator.share({files: [file]}); $('keepCopy').hidden = true; $('copyStatus').textContent = t('copyKept', numbers) }
+    try { await navigator.share({files: [file]}); $('keepCopy').hidden = true; $('copyStatus').textContent = t('copyKept', numbers); if (full) markCopy(false) }
     catch (e) { if (e.name !== 'AbortError') $('copyStatus').textContent = t('copyFailed') }
   };
 }
@@ -1067,6 +1098,7 @@ $('copyFile').onchange = async () => {
       $('replace').hidden = false; $('replace').textContent = t('replaceAsk', {n: clashes.length});
       $('replace').onclick = async () => { for (const c of clashes) await putRecording(...c); await readRecordings(); $('replace').hidden = true; $('copyStatus').textContent = t('replaced') };
     }
+    if (d.everything) markCopy(false, Math.min(file.lastModified || Date.now(), Date.now()));
     $('copyStatus').textContent = t('restored', {n: fresh.length, r}) + (broken ? ' ' + t('brokenAudio', {n: broken}) : '');
   } catch (e) { $('copyStatus').textContent = t('restoreFailed') }
 };
@@ -1075,12 +1107,24 @@ $('copyFile').onchange = async () => {
 let installer = null;
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /Android/.test(navigator.userAgent);
 const isInstalled = () => !!window.nativeApp || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+/* Apple does not let a page install itself, so the steps must match what the person sees. They change with the version of Safari,
+   and in the browser inside other apps there is no way at all */
+const agent = navigator.userAgent, insideApp = isApple && !isInstalled() && (!/Safari\//.test(agent) || /FBAN|FBAV|Instagram|Line\//.test(agent));
+function appleSteps() {
+  const a = I18N[lang].apple, version = /iPhone/.test(agent) && !/CriOS|FxiOS|EdgiOS/.test(agent) ? Number(/Version\/(\d+)/.exec(agent)?.[1] || 0) : 0;
+  if (insideApp) return [['compass', a.where]];
+  return [...(version >= 27 ? [['lines', a.lines]] : version === 26 ? [['dots', a.dots]] : []), ['share', a.share], ['plus', a.find], ['check', a.add], ['phone', a.open]];
+}
+$('copyAddress').onclick = async () => {
+  try { await navigator.clipboard.writeText(location.origin + location.pathname); $('copyAddress').textContent = t('addressCopied') } catch (e) { $('copyAddress').textContent = location.origin + location.pathname }
+};
 function drawInstall() {
   $('installBox').hidden = isInstalled() || !(installer || isApple || isAndroid);
-  $('installSteps').replaceChildren(...t(isApple ? 'installApple' : 'installAndroid').split('|').map(x => make('li', {textContent: x})));
-  $('installNote').hidden = !isApple;
+  const steps = isApple ? appleSteps() : t('installAndroid').split('|').map((x, i) => [['dots', 'plus', 'check'][i], x]);
+  $('installSteps').replaceChildren(...steps.map(([icon, x]) => { const li = make('li', {}, make('span', {textContent: x})); li.insertAdjacentHTML('afterbegin', '<svg class="ico" aria-hidden="true"><use href="#i-' + icon + '"/></svg>'); return li }));
+  $('installNote').hidden = !isApple || insideApp; $('copyAddress').hidden = !isApple || !insideApp;
 }
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; drawInstall() });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; drawInstall(); drawOffer() });
 addEventListener('appinstalled', () => { $('installBox').hidden = true; if (openedSub === 'install') closeSub() });
 $('install').onclick = async () => { const i = installer; if (!i) return openSub('install'); installer = null; try { await i.prompt(); if ((await i.userChoice).outcome === 'accepted') { $('installBox').hidden = true; return } } catch (e) {} drawInstall() };
 
@@ -1147,7 +1191,7 @@ function renderAll() {
   translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
   fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
-  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
+  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); drawCopy(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }
 for (const [id, d] of [['source', 'device'], ['rate', 1], ['size', ''], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
 $('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('simple').checked = load('simple', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);
