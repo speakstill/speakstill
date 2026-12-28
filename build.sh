@@ -20,5 +20,5 @@ K=kokoro-int8-multi-lang-v1_0; get $K; mkdir -p $OUT/v/kokoro; cp $T/$K/model.in
 dd if=$T/$K/voices.bin of=$OUT/v/kokoro/voices.bin bs=522240 skip=42 count=3 2>/dev/null
 S=sherpa-onnx-supertonic-3-tts-int8-2026-05-11; get $S; mkdir -p $OUT/v/supertonic
 for f in duration_predictor text_encoder vector_estimator vocoder; do cp $T/$S/$f.int8.onnx $OUT/v/supertonic/$f.onnx; done; cp $T/$S/unicode_indexer.bin $T/$S/voice.bin $T/$S/LICENSE $OUT/v/supertonic/
-cp index.html page.js worker.js $OUT/; [ -d samples ] && cp -r samples $OUT/ || true
+cp index.html page.js worker.js antigo.html antigo.js $OUT/; [ -d samples ] && cp -r samples $OUT/ || true
 find $OUT -type f -size +100k -exec ls -la {} +
