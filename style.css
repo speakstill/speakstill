@@ -36,7 +36,10 @@ h2{font-size:1.1rem}
 .said{border-color:var(--ac)!important;background:var(--soft)!important;font-weight:700}
 #text.large{font-size:1.7rem;line-height:1.2}
 #saying{position:absolute;inset:0;overflow:auto;padding:12px;border:2px solid var(--ac);border-radius:14px;background:var(--soft);font-size:1.4rem;line-height:1.2;font-weight:700;overflow-wrap:anywhere}
-#langRow{display:flex;justify-content:flex-end}
+#langRow{display:flex;justify-content:flex-end;align-items:center;gap:12px}
+#langNote{flex:1;margin:0;font-size:.85rem}
+#langNote a{color:var(--ac);font-weight:600}
+#langNow{flex:none}
 #langList button[aria-pressed="true"]{border-color:var(--ac);background:var(--soft)}
 /* Speaking is on the right, under the thumb of most people */
 .row1{display:grid;grid-template-columns:1fr 2fr;gap:7px}
@@ -65,9 +68,9 @@ h2{font-size:1.1rem}
 @media (max-height:430px){#top{position:static}}
 
 /* Tabs */
-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:2px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:2px solid var(--line);display:grid;grid-template-columns:repeat(3,auto);padding-bottom:env(safe-area-inset-bottom)}
 :root.keyboard nav{display:none} /* Android app: more room for the phrases while typing */
-nav button{border:0;border-radius:0;background:none;min-height:66px;border-top:5px solid transparent;color:var(--mut);font-size:min(1rem,5vw)}
+nav button{border:0;border-radius:0;background:none;min-height:66px;border-top:5px solid transparent;color:var(--mut);font-size:min(1rem,4.8vw);padding:6px 4px}
 nav button[aria-current="page"]{color:var(--ac);border-top-color:var(--ac)}
 main{max-width:680px;margin:0 auto;padding:12px;display:flex;flex-direction:column}
 main>section{display:flex;flex-direction:column;gap:12px}

@@ -30,7 +30,7 @@ No account, no ads, no cost.
 - Connects, if you want, to an [ElevenLabs](https://elevenlabs.io/impact-program) voice, including a clone of the person's own voice. Their program offers free licenses to people with permanent voice loss.
 - Sends the audio by WhatsApp and other apps (external voice or recordings only).
 - Opens without internet after the first visit.
-- Languages: English, Português, Español, 简体中文.
+- Languages: English, Português, Español, 简体中文, Français, Deutsch, Русский, Bahasa Indonesia.
 
 ## Install on the phone
 
@@ -56,7 +56,7 @@ Phrases, recordings and the ElevenLabs key stay on the device. What people write
 - The site cannot raise the phone's volume. The Android app can, for the call button only.
 - On an iPhone or iPad, it needs iOS 15.4 or newer.
 - It has been tested mostly in automated browsers. Reports from real phones are very welcome.
-- The Spanish and Chinese translations still need a review by native speakers.
+- The Spanish, French, German, Russian and Indonesian translations have not been reviewed by native speakers yet. The app says so on the screen. A native speaker reviewed the main phrases in Chinese.
 
 ## Help the project
 

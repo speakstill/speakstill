@@ -14,7 +14,7 @@ Please do not post health information or recordings of anyone in issues.
 
 ## Add a language
 
-1. In `i18n.js`, copy the `en` block, translate it and use the two-letter language code.
+1. In `i18n.js`, copy the `en` block, translate it and use the two-letter language code. Add `review: true` until a native speaker checks it, so the app shows a notice.
 2. Add words of your language to `HINTS`, which picks the icon and tag of a phrase.
 3. Open the app, choose the language in Settings and check every screen.
 

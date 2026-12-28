@@ -64,7 +64,7 @@
       <div id="simplePhrases" class="giant"></div>
       <div class="pair"><button id="repeatSimple" data-t="repeat"></button><button id="more"></button></div>
     </div>
-    <div id="langRow"><button id="langNow"></button></div>
+    <div id="langRow"><p id="langNote" class="muted" hidden><span data-t="unreviewed"></span> <a href="https://github.com/speakstill/speakstill/issues" target="_blank" rel="noopener" data-t="helpReview"></a></p><button id="langNow"></button></div>
   </div>
   <div id="editor" class="stack" hidden>
     <details class="card" id="tagsBox"><summary data-t="tags"></summary><div class="stack">
@@ -103,7 +103,7 @@
       <button class="line" data-sub="guide"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg><span data-t="guideTitle"></span></button>
     </div>
     <div class="lines">
-      <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg><span data-t="language"></span><select id="lang"></select></label>
+      <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg><span><span data-t="language"></span><small id="langSmall" hidden></small></span><select id="lang"></select></label>
       <button class="line" data-sub="voice"><svg class="ico" aria-hidden="true"><use href="#i-voice"/></svg><span data-t="voice"></span><span class="value" id="voiceNow"></span></button>
       <button class="line" data-sub="call"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span data-t="callTitle"></span></button>
     </div>
@@ -225,7 +225,7 @@
   <div class="pair"><input type="text" id="otherIcon" autocomplete="off"><button id="useIcon" data-t="use"></button></div>
   <button id="closeIcons" data-t="back"></button>
 </div></dialog>
-<dialog id="langDialog" aria-label="Language · Idioma · 语言"><div>
+<dialog id="langDialog" aria-label="Language · Idioma · 语言 · Langue · Sprache · Язык · Bahasa"><div>
   <h2 aria-hidden="true">🌐</h2>
   <div id="langList" class="stack"></div>
   <button id="closeLang" data-t="back"></button>

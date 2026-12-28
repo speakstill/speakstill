@@ -59,9 +59,16 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     def restore(g, data):
         f = os.path.join(tmp, 'copy.json'); json.dump({'app': 'speakstill', **data}, open(f, 'w')); g.set_input_files('#copyFile', f); g.wait_for_timeout(700)
 
-    for l, code in [('en-US', 'en'), ('pt-BR', 'pt'), ('es-MX', 'es'), ('zh-CN', 'zh')]:
+    for l, code in [('en-US', 'en'), ('pt-BR', 'pt'), ('es-MX', 'es'), ('zh-CN', 'zh'), ('fr-CA', 'fr'), ('de-AT', 'de'), ('ru-RU', 'ru'), ('id-ID', 'id')]:
         g = new(l); missing = g.evaluate("[...document.querySelectorAll('[data-t]')].filter(e=>!e.textContent.trim()).map(e=>e.dataset.t).concat(Object.keys(I18N.en).filter(k=>!(k in I18N[lang])))")
         ok('language ' + code, g.evaluate('lang') == code and g.locator('.phrase').count() == PHRASES and not missing, missing)
+        ok('nothing left out ' + code, g.evaluate("(()=>{const bad=[],n=s=>(s.match(/\\{\\w+\\}/g)||[]).sort().join(),w=(a,b,p)=>{for(const k in a){if(typeof a[k]==='string'){if(typeof b[k]!=='string'||!b[k].trim()||(!Array.isArray(a)&&n(a[k])!==n(b[k])))bad.push(p+k);if(/^install(Apple|Android)$/.test(k)&&a[k].split('|').length!==b[k].split('|').length)bad.push(k)}else w(a[k],b[k]||{},k)}};w(I18N.en,I18N[lang],'');const x=Object.values(I18N[lang].phraseSet);if(new Set(x.map(norm)).size!==x.length)bad.push('repeated');for(const [,s] of I18N[lang].guide)for(const m of s.matchAll(/\\{(\\w+)\\}/g))if(!I18N.en[m[1]])bad.push(m[0]);return bad.join()})()") == '')
+        for w in (320, 390):
+            for size in ('', 'xlarge'):
+                g.set_viewport_size({'width': w, 'height': 780}); g.evaluate(f"document.documentElement.dataset.size='{size}';dispatchEvent(new Event('resize'))"); wide = []
+                for tab in ('phrases', 'history', 'settings'): g.evaluate(f"openTab('{tab}')"); g.wait_for_timeout(60); wide += g.evaluate("document.documentElement.scrollWidth<=innerWidth?[...document.querySelectorAll('nav button,#speak,#call,#repeat,#sendText,#showText,.line,.phrase')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.textContent):['page']")
+                wide += g.evaluate("[...document.querySelectorAll('nav button')].filter(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length>1}).map(e=>'broken '+e.textContent)")
+                ok(f'{code} fits {w} {size}', not wide, wide)
     for w, h in [(320, 640), (360, 780), (800, 360), (820, 1180), (1440, 800)]:
         g = new(w=w, h=h); ok(f'fits {w}x{h}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&['speak','call'].every(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.height>=44&&r.right<=innerWidth})"))
 
@@ -92,7 +99,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g.fill('#text', ''); g.click('.phrase >> nth=0'); ok('a tapped phrase shows', value() == g.evaluate('recent[0]')); g.reload(); g.wait_for_timeout(300); ok('and is not kept as a draft', value() == '')
 
     # Language button
-    g = new(); y = "$('langNow').getBoundingClientRect().top<$('phrases').getBoundingClientRect().top"; ok('language on top on the first visit', g.evaluate(y)); g.click('#langNow'); ok('four languages, each with its own name', g.locator('#langList button').all_inner_texts() == ['English', 'Português', 'Español', '简体中文'], g.locator('#langList button').all_inner_texts())
+    g = new(); y = "$('langNow').getBoundingClientRect().top<$('phrases').getBoundingClientRect().top"; ok('language on top on the first visit', g.evaluate(y)); g.click('#langNow'); ok('each language with its own name', g.locator('#langList button').all_inner_texts() == ['English', 'Português', 'Español', '简体中文', 'Français', 'Deutsch', 'Русский', 'Bahasa Indonesia'], g.locator('#langList button').all_inner_texts())
     g.click('#langList button >> nth=1'); ok('changes the language', g.evaluate('lang') == 'pt' and 'Falar' in g.inner_text('#speak')); g.reload(); g.wait_for_timeout(300); ok('then it goes to the end', g.evaluate('lang') == 'pt' and not g.evaluate(y)); g.evaluate("$('lock').click()"); ok('hidden when locked', not g.is_visible('#langNow'))
 
     # History: one sentence can be deleted alone
@@ -106,6 +113,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g.evaluate("tidy().then(()=>{remember('Hola');return makeCopy(true)}).then(([f])=>f.text()).then(x=>{window.copy=x})"); g.wait_for_timeout(400); ok('the recording kept aside does not become a phrase', g.evaluate('phrases.length') == PHRASES)
     g.evaluate("setLang('en')"); ok('and both come back', g.evaluate("recent.join()==='Three,Private,One'&&!!phraseWithRecording('No')"))
     n = new('es-MX'); restore(n, json.loads(g.evaluate('copy'))); ok('a copy keeps the languages apart', n.evaluate("recent.join()==='Hola'&&!phraseWithRecording('No')")); n.evaluate("setLang('en')"); ok('and restores the recording of the other language', n.evaluate("recent.join()==='Three,Private,One'&&!!phraseWithRecording('No')"))
+
+    # A translation without review says so
+    g = new('fr-FR'); ok('unreviewed notice', g.is_visible('#langNote') and g.evaluate("openTab('settings');$('langSmall').offsetWidth>0")); g.evaluate("setLang('pt')"); ok('and not in a reviewed one', g.evaluate("$('langNote').hidden&&$('langSmall').hidden"))
 
     # A corrected ready-made phrase reaches who already had the first text; a phrase of the person stays
     g = new('zh-CN'); g.evaluate("phrases.find(p=>p.k==='choking').text='我噎住了';phrases.push({id:'mine',text:'我噎住了',tag:'talk'});save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500)
