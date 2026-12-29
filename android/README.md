@@ -8,6 +8,7 @@ The app shows the same files as the website, copied during the build, and `nativ
 | `Speech.java` | the phone's voice, spoken or saved to a file |
 | `AlarmService.java` | the call button |
 | `test.py` | the test that runs on an emulator |
+| `sign.sh` | the signature of the final version |
 
 Every push to `main` builds the app on GitHub, tests it on an emulator and updates the [test version](https://github.com/speakstill/speakstill/releases/tag/android-test).
 
@@ -19,7 +20,7 @@ With JDK 17, Gradle 9.6 and the Android SDK: `gradle -p android assembleDebug`
 
 The test version is signed with a temporary key that changes in every build. Android therefore refuses to install one over another: save a backup, uninstall the old one and install the new one.
 
-A final version needs one permanent key, kept by the owner of the project and **never** committed. The build reads it from `KEYSTORE_FILE`, `KEYSTORE_PASSWORD` and `KEY_ALIAS`, then `gradle -p android assembleRelease`. Whoever loses that key can no longer update the app on people's phones.
+The final version has one permanent key, kept by the owner of the project and **never** committed. It is in the environment `android-release` of GitHub, as `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. After the tests, `sign.sh` signs the app with it and refuses any other key. Without the key, only the test version is published. Whoever loses that key can no longer update the app on people's phones.
 
 ## Known limits
 

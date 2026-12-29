@@ -2,7 +2,6 @@ plugins { id 'com.android.application' }
 
 def web = layout.buildDirectory.dir('web')
 def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
-def signed = System.getenv('KEYSTORE_FILE')
 /* The same version as the website */
 def appVersion = (new File(rootDir.parentFile, 'sw.js').text =~ /speakstill-app-(\d+\.\d+\.\d+)'/)[0][1]
 
@@ -17,18 +16,10 @@ android {
         versionCode run
         versionName appVersion
     }
-    signingConfigs {
-        if (signed) release {
-            storeFile file(signed)
-            storePassword System.getenv('KEYSTORE_PASSWORD')
-            keyAlias System.getenv('KEY_ALIAS') ?: 'speakstill'
-            keyPassword System.getenv('KEYSTORE_PASSWORD')
-        }
-    }
     buildTypes {
         /* The test app has its own name and data, so it can live next to the real one */
         debug { applicationIdSuffix '.test'; resValue 'string', 'app_name', 'SpeakStill Test' }
-        release { resValue 'string', 'app_name', 'SpeakStill'; if (signed) signingConfig signingConfigs.release }
+        release { resValue 'string', 'app_name', 'SpeakStill' } /* signed later, by sign.sh, away from the build */
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets.main.assets.srcDirs = [web]
