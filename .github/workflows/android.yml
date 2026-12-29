@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs: { sha256: '${{ steps.apk.outputs.sha256 }}' }
+    outputs: { sha256: '${{ steps.apk.outputs.sha256 }}', final: '${{ steps.apk.outputs.final }}' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -29,15 +29,27 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with: { gradle-version: '9.6.0' }
-      - name: Build the test app
+      - name: Build the test app and the final one, still without a signature
         id: apk
         run: |
           set -o pipefail
-          mkdir -p out && gradle -p android assembleDebug --console=plain 2>&1 | tee out/build.txt
+          mkdir -p out && gradle -p android assembleDebug assembleRelease --console=plain 2>&1 | tee out/build.txt
           cp android/app/build/outputs/apk/debug/app-debug.apk out/speakstill-test.apk
           echo "sha256=$(sha256sum out/speakstill-test.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk out/unsigned.apk
+          echo "final=$(sha256sum out/unsigned.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Check the signature with keys made up now
+        run: |
+          export PASS=only-for-this-check
+          for k in one two; do keytool -genkeypair -keystore "$RUNNER_TEMP/$k" -storetype PKCS12 -storepass:env PASS -alias speakstill -keyalg RSA -keysize 2048 -validity 1 -dname CN=check; done
+          KEY="$RUNNER_TEMP/one" android/sign.sh out/unsigned.apk "$RUNNER_TEMP/1.apk"
+          KEY="$RUNNER_TEMP/one" OLD="$RUNNER_TEMP/1.apk" android/sign.sh out/unsigned.apk "$RUNNER_TEMP/2.apk"
+          ! KEY="$RUNNER_TEMP/two" OLD="$RUNNER_TEMP/1.apk" android/sign.sh out/unsigned.apk "$RUNNER_TEMP/3.apk"
+          test -f "$RUNNER_TEMP/2.apk" && test ! -f "$RUNNER_TEMP/3.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: app, path: out/speakstill-test.apk }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: unsigned, path: out/unsigned.apk }
   # Apart from the build, so nothing that runs in the test can change the app that people download
   test:
     needs: build
@@ -79,3 +91,34 @@ jobs:
           echo "$SHA256  out/speakstill-test.apk" | sha256sum --check --strict
           gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --target ${{ github.sha }} --title "Android test app" --notes "For testing only. It has its own name and data. Each test version must be uninstalled before installing the next one, so save a backup first."
           gh release upload android-test out/speakstill-test.apk --clobber
+  # The final app. The permanent key belongs to the owner of the project and is only in the environment "android-release" of GitHub.
+  # Without it, this part does nothing
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-release
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: unsigned, path: out }
+      - name: Sign and publish
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          GH_REPO: '${{ github.repository }}'
+          SHA256: '${{ needs.build.outputs.final }}'
+          KEYSTORE_BASE64: '${{ secrets.KEYSTORE_BASE64 }}'
+          PASS: '${{ secrets.KEYSTORE_PASSWORD }}'
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$PASS" ]; then echo "::notice::There is no permanent key yet, so the final app was not published"; exit 0; fi
+          echo "$SHA256  out/unsigned.apk" | sha256sum --check --strict
+          export KEY="$RUNNER_TEMP/key"; trap 'rm -f "$KEY"' EXIT
+          (umask 077; printf %s "$KEYSTORE_BASE64" | base64 -d > "$KEY"); unset KEYSTORE_BASE64
+          mkdir -p old
+          if gh release view android >/dev/null 2>&1; then gh release download android -p speakstill.apk -D old; fi
+          OLD=old/speakstill.apk android/sign.sh out/unsigned.apk out/speakstill.apk
+          gh release view android >/dev/null 2>&1 || gh release create android --latest=false --target "$GITHUB_SHA" --title "SpeakStill for Android" --notes "The final app. A new version installs over the old one and keeps everything."
+          gh release upload android out/speakstill.apk --clobber
