@@ -109,6 +109,18 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ok('voices have names', names == ['Padrão do aparelho – Brasil', 'Feminina 1 – Brasil', 'Masculina 1 – Brasil', 'Feminina 2 – Brasil', 'Voz 1 – Brasil', 'Masculina 1 – Brasil (usa internet)', 'Feminina 2 – Brasil (usa internet)', 'x other', 'Masculina 1 – Portugal'], names)
     g.evaluate("$('deviceVoice').value='pt-br-x-pte-network';say('Oi. '.repeat(100))"); g.wait_for_timeout(600); ok('without internet, a voice of the phone speaks', g.evaluate("tried.includes('pt-br-x-pte-network')&&tried.at(-1)==='pt-br-x-pte-local'&&now.phase===''&&!$('notice').textContent"), g.evaluate("JSON.stringify([tried,now.phase,$('notice').textContent])"))
 
+    # The Android app says when there is a new version, but never among the phrases or while it rings
+    PHONE_APP = "window.asked=[];window.SpeakStillAndroid=new Proxy({},{get:(_,k)=>(...a)=>{asked.push(k);return k==='voices'?'[]':k==='ringing'?false:undefined}})"
+    g = new('pt-BR', script=PHONE_APP); ok('app: asks for the version once when it opens', g.evaluate("asked.filter(x=>x==='latest').length") == 1)
+    g.evaluate("onNative('version',VERSION);openTab('settings')"); ok('app: quiet when it is up to date', not g.is_visible('#update')); g.evaluate("onNative('version','1.0.0')"); ok('app: and with an older one', not g.is_visible('#update'))
+    for odd in ('', '<b>9.9.9</b>', '9.9'): g.evaluate("x=>onNative('version',x)", odd)
+    ok('app: and with a strange answer', not g.is_visible('#update')); g.evaluate("onNative('version','1.0.100')"); ok('app: new version', g.is_visible('#update') and 'Baixar' in g.inner_text('#updateNow') and 'abra o arquivo' in g.inner_text('#updateText'), g.inner_text('#update'))
+    g.evaluate("openTab('phrases')"); ok('app: not among the phrases', not g.is_visible('#update')); g.evaluate("openTab('history')"); g.click('#call'); ok('app: not while it rings', not g.is_visible('#update')); g.wait_for_timeout(1100); g.click('#call'); ok('app: and it comes back', g.is_visible('#update'))
+    g.reload(); g.wait_for_timeout(300); g.evaluate("openTab('settings')"); ok('app: the same day it does not ask again, but remembers', g.is_visible('#update') and g.evaluate("asked.filter(x=>x==='latest').length") == 0)
+    g.evaluate("save('askedVersion',Date.now()-9e7)"); g.reload(); g.wait_for_timeout(300); ok('app: the next day it asks', g.evaluate("asked.filter(x=>x==='latest').length") == 1)
+    with g.expect_request('**/android/speakstill.apk') as r: g.evaluate("openTab('settings')"); g.route('**/*.apk', lambda x: x.abort()); g.click('#updateNow')
+    ok('app: the button downloads from the project', r.value.url == 'https://github.com/speakstill/speakstill/releases/download/android/speakstill.apk'); contacted.discard('github.com')
+
     # The app is suggested only to who can install it
     apps = "[...document.querySelectorAll('.androidApp')].map(x=>x.hidden).join()"; g = new(user_agent=IPHONE); ok('no Android app on iPhone', g.evaluate(apps) == 'true,true'); g = new(); ok('nor on a computer', g.evaluate(apps) == 'true,true')
     ANDROID = 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'

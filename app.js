@@ -2,7 +2,7 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.1'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
+const VERSION = '1.0.2'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
@@ -444,7 +444,7 @@ function alertSound() {
 }
 const siren = window.nativeApp?.siren || new Audio(); siren.loop = true;
 let ringing = null;
-const drawCall = () => { $('call').classList.toggle('on', !!ringing); $('call').textContent = t(ringing ? 'stopCall' : 'call'); drawHelper() };
+const drawCall = () => { $('call').classList.toggle('on', !!ringing); $('call').textContent = t(ringing ? 'stopCall' : 'call'); drawHelper(); drawUpdate() };
 /* The page cannot know if the phone is silent, and no browser lets it call by itself. So the call is one tap away while it rings */
 function drawHelper() {
   const {name = '', phone = ''} = load('helper', null) || {}, x = name.trim() || phone, was = $('helper').hidden, n = phone.replace(/[^\d+]/g, '');
@@ -815,8 +815,25 @@ $('done').onclick = () => setEditing(false);
    The new version is saved in the background, but an open page goes on with the old one. The notice stays out of the phrases,
    so it never gets in the way of who is speaking, and nothing reloads without a tap */
 let newVersion = false, lastCheck = Date.now();
-function drawUpdate() { $('update').hidden = !newVersion || !$('tab-phrases').hidden || !!openedSub }
-$('updateNow').onclick = () => location.reload();
+function drawUpdate() { $('update').hidden = !newVersion || !!ringing || !$('tab-phrases').hidden || !!openedSub }
+const APK = 'https://github.com/speakstill/speakstill/releases/download/android/speakstill.apk';
+$('updateNow').onclick = () => { if (window.nativeApp) location.href = APK; else location.reload() };
+/* The Android app does not come from a store, so nobody would tell that there is a new version. Once a day it reads the number
+   that is published together with the file. It sends nothing, and without internet nothing changes */
+const isNewer = v => { const a = v.split('.').map(Number), b = VERSION.split('.').map(Number), i = a.findIndex((x, i) => x !== b[i]); return i >= 0 && a[i] > b[i] };
+function watchApp() {
+  nativeApp.onVersion = v => {
+    if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)) return;
+    save('askedVersion', Date.now()); save('newestVersion', v); newVersion = isNewer(v); drawUpdate();
+  };
+  newVersion = isNewer(load('newestVersion', VERSION)); drawUpdate(); lastCheck = 0;
+  /* Without an answer it tries again, but not more than once an hour */
+  const look = () => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 36e5 || Math.abs(Date.now() - load('askedVersion', 0)) < 864e5) return;
+    lastCheck = Date.now(); nativeApp.askVersion();
+  };
+  look(); document.addEventListener('visibilitychange', look); setInterval(look, 36e5);
+}
 function watchUpdates() {
   const sw = navigator.serviceWorker, old = sw.controller;
   /* On the first visit there is no old version to replace */
@@ -1342,4 +1359,4 @@ $('text').value = load('draft', ''); drawHelperFields();
 renderAll(); openTab('phrases');
 if (newStarters().length && neverEdited()) addStarters(newStarters());
 openDatabase().then(tidy).catch(() => {});
-if (!window.nativeApp && 'serviceWorker' in navigator) watchUpdates();
+if (window.nativeApp) watchApp(); else if ('serviceWorker' in navigator) watchUpdates();

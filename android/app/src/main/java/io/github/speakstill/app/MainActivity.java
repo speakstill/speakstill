@@ -16,7 +16,11 @@ import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.*;
 import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.*;
 
 /** Shows the same pages as the website, from inside the app, and gives them what a website cannot do. */
 public class MainActivity extends Activity {
@@ -248,6 +252,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stopAlarm() { runOnUiThread(() -> { keepScreenOn(false); stopService(new Intent(MainActivity.this, AlarmService.class)); }); }
 
         @JavascriptInterface public void speechDone(String id) { speech.delete(id); }
+        /* Reads only the number of the newest version. The address is fixed, and the page cannot choose another one */
+        @JavascriptInterface public void latest() {
+            new Thread(() -> {
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(getString(R.string.newest)).openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(8000);
+                    c.setUseCaches(false);
+                    c.setRequestProperty("User-Agent", "SpeakStill"); // the default one would tell the model of the phone
+                    byte[] start = new byte[2048];
+                    int n = 0;
+                    try (InputStream in = c.getInputStream()) { for (int r; n < start.length && (r = in.read(start, n, start.length - n)) > 0; ) n += r; }
+                    Matcher m = Pattern.compile("\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}").matcher(new String(start, 0, n, StandardCharsets.UTF_8));
+                    if (m.find()) tell("version", m.group());
+                } catch (IOException | RuntimeException e) { android.util.Log.i("SpeakStill", "no answer about the version"); }
+                finally { if (c != null) c.disconnect(); }
+            }).start();
+        }
         @JavascriptInterface public void wipeFiles() {
             clean(new File(getCacheDir(), "share"), 0);
             clean(speech.folder(), 0);

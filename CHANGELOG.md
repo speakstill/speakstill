@@ -2,6 +2,10 @@
 
 The version is at the end of the settings. A fix raises the last number, something new raises the middle one, and a new way of using the app raises the first.
 
+## 1.0.2
+
+- Android app: once a day it checks whether there is a new version, and the history and the settings tell it, with a button to download. Until now, who installed the app was never told.
+
 ## 1.0.1
 
 - The alert is quiet during the phone call to the emergency contact, so who answers can hear. When the call ends, it rings again until someone stops it.

@@ -122,3 +122,6 @@ jobs:
           OLD=old/speakstill.apk android/sign.sh out/unsigned.apk out/speakstill.apk
           gh release view android >/dev/null 2>&1 || gh release create android --latest=false --target "$GITHUB_SHA" --title "SpeakStill for Android" --notes "The final app. A new version installs over the old one and keeps everything."
           gh release upload android out/speakstill.apk --clobber
+          # The app reads this to tell that there is a new version. It comes after the app, so nobody is sent to an old file
+          grep -oP "speakstill-app-\K\d+\.\d+\.\d+" sw.js > out/version.txt
+          gh release upload android out/version.txt --clobber

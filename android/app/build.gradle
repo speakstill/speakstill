@@ -18,8 +18,8 @@ android {
     }
     buildTypes {
         /* The test app has its own name and data, so it can live next to the real one */
-        debug { applicationIdSuffix '.test'; resValue 'string', 'app_name', 'SpeakStill Test' }
-        release { resValue 'string', 'app_name', 'SpeakStill' } /* signed later, by sign.sh, away from the build */
+        debug { applicationIdSuffix '.test'; resValue 'string', 'app_name', 'SpeakStill Test'; resValue 'string', 'newest', 'https://raw.githubusercontent.com/speakstill/speakstill/main/sw.js' }
+        release { resValue 'string', 'app_name', 'SpeakStill'; resValue 'string', 'newest', 'https://github.com/speakstill/speakstill/releases/download/android/version.txt' } /* signed later, by sign.sh, away from the build */
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets.main.assets.srcDirs = [web]
