@@ -991,6 +991,8 @@ function drawDeviceVoices() {
   if (list.some(v => v.voiceURI === chosen)) $('deviceVoice').value = chosen;
 }
 if (canSpeak) speechSynthesis.onvoiceschanged = drawDeviceVoices;
+/* Browsers on Android choose the voice only by language and country, so the site cannot offer the others. The app can */
+for (const x of document.querySelectorAll('.androidApp')) x.hidden = !isAndroid || !!window.nativeApp;
 $('deviceVoice').onchange = () => save('deviceVoice_' + lang, $('deviceVoice').value);
 const drawRate = () => { $('rateValue').textContent = Number($('rate').value).toLocaleString(document.documentElement.lang, {minimumFractionDigits: 1}) + '×' };
 $('rate').oninput = drawRate; $('rate').onchange = () => save('rate', $('rate').value);

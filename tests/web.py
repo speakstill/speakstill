@@ -109,6 +109,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ok('voices have names', names == ['Padrão do aparelho – Brasil', 'Feminina 1 – Brasil', 'Masculina 1 – Brasil', 'Feminina 2 – Brasil', 'Voz 1 – Brasil', 'Masculina 1 – Brasil (usa internet)', 'Feminina 2 – Brasil (usa internet)', 'x other', 'Masculina 1 – Portugal'], names)
     g.evaluate("$('deviceVoice').value='pt-br-x-pte-network';say('Oi. '.repeat(100))"); g.wait_for_timeout(600); ok('without internet, a voice of the phone speaks', g.evaluate("tried.includes('pt-br-x-pte-network')&&tried.at(-1)==='pt-br-x-pte-local'&&now.phase===''&&!$('notice').textContent"), g.evaluate("JSON.stringify([tried,now.phase,$('notice').textContent])"))
 
+    # The app is suggested only to who can install it
+    apps = "[...document.querySelectorAll('.androidApp')].map(x=>x.hidden).join()"; g = new(user_agent=IPHONE); ok('no Android app on iPhone', g.evaluate(apps) == 'true,true'); g = new(); ok('nor on a computer', g.evaluate(apps) == 'true,true')
+    ANDROID = 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'
+    for l in ('pt-BR', 'de-DE', 'ru-RU'):
+        g = new(l, w=320, user_agent=ANDROID); g.evaluate("openTab('settings');openSub('voice')"); ok('Android: suggests the app with the voices ' + l, g.is_visible('#sub-voice .androidApp a') and g.get_attribute('#sub-voice .androidApp a', 'href').endswith('/android/speakstill.apk') and g.evaluate('document.documentElement.scrollWidth<=innerWidth') and g.evaluate("document.querySelector('#sub-voice .androidApp a').getBoundingClientRect().height>=50"))
+    g.evaluate("closeSub();openSub('call')"); ok('and with the alert', g.is_visible('#sub-call .androidApp a'))
+
     # Language button
     g = new(); y = "$('langNow').getBoundingClientRect().top<$('phrases').getBoundingClientRect().top"; ok('language on top on the first visit', g.evaluate(y)); g.click('#langNow'); ok('each language with its own name', g.locator('#langList button').all_inner_texts() == g.locator('#lang option').all_inner_texts() == ['Bahasa Indonesia', 'Deutsch', 'English', 'Español', 'Français', 'Português', 'Русский', '简体中文'], g.locator('#langList button').all_inner_texts())
     g.click('#langList button:has-text("Português")'); ok('changes the language', g.evaluate('lang') == 'pt' and 'Falar' in g.inner_text('#speak')); ok('and goes to the end at once, without moving the page', not g.evaluate(y) and g.evaluate("$('view').lastElementChild.id==='langRow'&&scrollY===0")); g.reload(); g.wait_for_timeout(300); ok('then it goes to the end', g.evaluate('lang') == 'pt' and not g.evaluate(y)); g.evaluate("$('lock').click()"); ok('hidden when locked', not g.is_visible('#langNow'))
