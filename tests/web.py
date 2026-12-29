@@ -205,6 +205,22 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g = new(); number = re.search(r"speakstill-app-(\d+\.\d+\.\d+)'", open(os.path.join(ROOT, 'sw.js'), encoding='utf8').read())
     g.click('nav [data-tab=settings]'); ok('the settings show the version, the same as in sw.js and in the list of changes', number and g.inner_text('#version') == 'SpeakStill ' + number[1] and f'## {number[1]}' in open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf8').read())
 
+    # Emergency contact: the buttons appear only while it rings
+    g = new(); g.click('#call'); ok('no contact, no buttons', not g.is_visible('#helper')); g.wait_for_timeout(1100); g.click('#call'); g.click('nav [data-tab=settings]'); g.click('[data-sub=call]'); g.fill('#helperName', 'Ana <b>'); g.fill('#helperPhone', '+55 (15) 99999-0000'); ok('nothing before it rings', not g.is_visible('#helper'))
+    g.click('nav [data-tab=phrases]'); g.click('#call'); ok('call and write while it rings', g.is_visible('#callHelper') and g.get_attribute('#callHelper', 'href') == 'tel:+5515999990000' and g.get_attribute('#writeHelper', 'href').startswith('sms:+5515999990000?body=I%20need%20help') and g.inner_text('#callHelper') == '📞 Call Ana <b>')
+    for w in (320, 390): g.set_viewport_size({'width': w, 'height': 700}); ok(f'emergency buttons fit {w}', g.evaluate('document.documentElement.scrollWidth<=innerWidth') and g.evaluate("$('callHelper').getBoundingClientRect().height>=60"))
+    g.click('nav [data-tab=settings]'); ok('also in the settings', g.is_visible('#callHelper')); g.wait_for_timeout(1100); g.click('#call'); ok('and they leave when it stops', not g.is_visible('#helper'))
+    g.evaluate("save('helper',{name:'',phone:'192'});drawHelper()"); g.click('#call'); ok('emergency numbers: only the call', g.is_visible('#callHelper') and not g.is_visible('#writeHelper') and g.inner_text('#callHelper') == '📞 Call 192')
+    parts = g.evaluate("Promise.all([makeCopy(true),makeCopy(false)]).then(x=>Promise.all(x.map(y=>y[0].text())))"); ok('the contact goes only in the full copy', '"192"' in parts[0] and '192"' not in parts[1])
+    f = os.path.join(tmp, 'helper.json'); open(f, 'w').write(parts[0]); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and comes back with it', g.evaluate("$('helperPhone').value") == '192')
+    n = new(user_agent=IPHONE); n.evaluate("save('helper',{name:'Ana',phone:'15999990000'});drawHelper()"); n.click('#call'); ok('iPhone: the message uses its own form', n.get_attribute('#writeHelper', 'href').startswith('sms:15999990000&body='))
+
+    # What was saved in Safari may be deleted, so whoever has something to lose is told
+    KEEP = "Object.defineProperty(navigator,'storage',{value:{persisted:async()=>false,persist:async()=>{window.asked=(window.asked||0)+1;return window.name==='yes'}}})"
+    n = new(user_agent=IPHONE, script=KEEP); n.click('#gotIt'); ok('iPhone: nothing to lose, no warning', not n.is_visible('#risk') and not n.evaluate('window.asked')); n.evaluate("addPhrase('Mine','talk');welcomed=1"); n.reload(); n.wait_for_timeout(400); ok('iPhone: warns that it may be deleted', n.is_visible('#risk') and n.evaluate('asked') == 1); n.click('#riskYes'); ok('and shows how to install', n.is_visible('#installSteps')); n.reload(); n.wait_for_timeout(400); n.click('#riskNo'); ok('and waits when told so', not n.is_visible('#risk'))
+    n.evaluate("save('riskLater',0);window.name='yes'"); n.reload(); n.wait_for_timeout(400); ok('no warning if the phone agreed to keep it', not n.is_visible('#risk'))
+    n = new(user_agent=IPHONE, script=KEEP + ";Object.defineProperty(navigator,'standalone',{value:true})"); n.evaluate("save('welcomed',true);addPhrase('Mine','talk')"); n.reload(); n.wait_for_timeout(400); ok('no warning in the installed app', not n.is_visible('#risk'))
+
     # The browser must not translate what is already in the person's language
     for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
 

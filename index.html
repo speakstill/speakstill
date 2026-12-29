@@ -45,6 +45,8 @@
     <button id="done" class="primary" data-t="done" hidden></button>
     <button id="speak" class="primary"></button>
   </div>
+  <!-- Only while the alert rings, if there is a contact. They are links because the phone opens a call only from a tap -->
+  <div id="helper" class="helper" hidden><a id="callHelper" class="button"></a><a id="writeHelper" class="button"></a></div>
   <div class="row2">
     <button id="repeat" data-t="repeat"></button>
     <button id="send" data-t="send"></button>
@@ -67,6 +69,10 @@
       <p id="welcomeText" data-t="welcome"></p>
       <button id="welcomeInstall" class="primary" data-t="install" hidden></button>
       <div class="pair"><button id="welcomeGuide" data-t="guideTitle"></button><button id="gotIt" data-t="gotIt"></button></div>
+    </div>
+    <div id="risk" class="card" role="group" aria-labelledby="riskText" hidden>
+      <p id="riskText" data-t="risk"></p>
+      <div class="pair"><button id="riskYes" class="primary" data-t="install"></button><button id="riskNo" data-t="offerNo"></button></div>
     </div>
     <div id="remind" class="card" role="group" aria-labelledby="remindText" hidden>
       <p id="remindText" data-t="remind"></p>
@@ -123,7 +129,7 @@
     <div class="lines">
       <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg><span><span data-t="language"></span><small id="langSmall" hidden></small></span><select id="lang"></select></label>
       <button class="line" data-sub="voice"><svg class="ico" aria-hidden="true"><use href="#i-voice"/></svg><span data-t="voice"></span><span class="value" id="voiceNow"></span></button>
-      <button class="line" data-sub="call"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span data-t="callTitle"></span></button>
+      <button class="line" data-sub="call"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span data-t="callTitle"></span><span class="value" id="helperNow"></span></button>
     </div>
     <div class="lines">
       <button class="line" data-sub="sizes"><svg class="ico" aria-hidden="true"><use href="#i-text"/></svg><span><span data-t="sizes"></span><small data-t="sizesHelp"></small></span><span class="value" id="sizeNow"></span></button>
@@ -188,11 +194,19 @@
       <p class="muted" data-t="prepareHelp"></p>
     </div>
     <p id="status" role="status"></p>
+    <details class="topic"><summary data-t="impactTitle"></summary><p id="impactIntro"></p><ol id="impactSteps"></ol><a class="button" href="https://elevenlabs.io/impact-program" target="_blank" rel="noopener noreferrer" data-t="impactLink"></a></details>
   </div>
   </div>
   <div class="sub" id="sub-call" data-title="callTitle" hidden><div class="card">
     <p data-t="callHelp"></p>
     <p class="muted" data-t="callVolume"></p>
+  </div><div class="card">
+    <h2 data-t="helperTitle"></h2>
+    <label for="helperName" data-t="helperName"></label>
+    <input type="text" id="helperName" autocomplete="off" maxlength="30">
+    <label for="helperPhone" data-t="helperPhone"></label>
+    <input type="tel" id="helperPhone" autocomplete="off" maxlength="24">
+    <p class="muted" data-t="helperNote"></p>
   </div></div>
   <div class="sub" id="sub-backup" data-title="backup" hidden><div class="card">
     <p id="copyWhen"></p>
