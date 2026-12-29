@@ -8,7 +8,8 @@ def appVersion = (new File(rootDir.parentFile, 'sw.js').text =~ /speakstill-app-
 
 android {
     namespace 'io.github.speakstill.app'
-    compileSdk 36
+    compileSdk 37
+    buildFeatures { resValues true }
     defaultConfig {
         applicationId 'io.github.speakstill.app'
         minSdk 26
@@ -40,4 +41,4 @@ def copyWeb = tasks.register('copyWeb', Copy) {
 }
 tasks.named('preBuild') { dependsOn copyWeb }
 
-dependencies { implementation 'androidx.core:core:1.15.0' }
+dependencies { implementation 'androidx.core:core:1.20.0' }

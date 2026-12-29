@@ -13,7 +13,7 @@ Every push to `main` builds the app on GitHub, tests it on an emulator and updat
 
 ## Build on your computer
 
-With JDK 17, Gradle 8.11 and the Android SDK: `gradle -p android assembleDebug`
+With JDK 17, Gradle 9.6 and the Android SDK: `gradle -p android assembleDebug`
 
 ## Test version and final version
 
