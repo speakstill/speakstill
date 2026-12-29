@@ -221,6 +221,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     n.evaluate("save('riskLater',0);window.name='yes'"); n.reload(); n.wait_for_timeout(400); ok('no warning if the phone agreed to keep it', not n.is_visible('#risk'))
     n = new(user_agent=IPHONE, script=KEEP + ";Object.defineProperty(navigator,'standalone',{value:true})"); n.evaluate("save('welcomed',true);addPhrase('Mine','talk')"); n.reload(); n.wait_for_timeout(400); ok('no warning in the installed app', not n.is_visible('#risk'))
 
+    g = new('zh-CN'); g.evaluate("phrases.find(p=>p.k==='please').text='麻烦您了';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('the second correction of a phrase also arrives', g.evaluate("phrases.find(p=>p.k==='please').text") == '麻烦了')
+
     # The browser must not translate what is already in the person's language
     for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
 

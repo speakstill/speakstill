@@ -135,7 +135,7 @@ es: {
 },
 zh: {
   name: '简体中文', speech: 'zh-CN',
-  phraseSet: {yes:'是的',no:'不是',wait:'等一下，我在打字',thanks:'谢谢',please:'麻烦您了',help:'帮帮我',pain:'我很疼',breath:'我呼吸困难',bathroom:'我要上厕所',thirsty:'我口渴',position:'请帮我换个姿势',cold:'我冷',hot:'我热',rest:'我想休息',love:'我爱你',choking:"我气管堵住了",suction:"我需要吸痰",unwell:"我不舒服",ambulance:"请叫救护车",askYesNo:"请问我能用是或不是回答的问题",notThat:"我不是这个意思",again:"可以再说一遍吗？",maybe:"也许",dontKnow:"我不知道",hungry:"我饿了",medicine:"我需要吃药",pillow:"请帮我整理枕头",itch:"我身上痒",alone:"我想一个人待一会儿",usesApp:"我用这个应用说话，请给我一点时间打字。",morning:"早上好",night:"晚安",howAreYou:"你好吗？",fine:"我很好",stay:"留在这里陪我"},
+  phraseSet: {yes:'是的',no:'不是',wait:'等一下，我在打字',thanks:'谢谢',please:'麻烦了',help:'帮帮我',pain:'我很疼',breath:'我呼吸困难',bathroom:'我要上厕所',thirsty:'我口渴',position:'请帮我换个姿势',cold:'我冷',hot:'我热',rest:'我想休息',love:'我爱你',choking:"我气管堵住了",suction:"我需要吸痰",unwell:"我不舒服",ambulance:"请叫救护车",askYesNo:"请问我能用是或不是回答的问题",notThat:"我不是这个意思",again:"可以再说一遍吗？",maybe:"也许",dontKnow:"我不知道",hungry:"我饿了",medicine:"我需要吃药",pillow:"请帮我整理枕头",itch:"我身上痒",alone:"我想一个人待一会儿",usesApp:"我用这个应用说话，请给我一点时间打字。",morning:"早上好",night:"晚安",howAreYou:"你好吗？",fine:"我很好",stay:"留在这里陪我"},
   tagSet: {urgent:'紧急',answers:'回答',needs:'需要',talk:'聊天'},
   colorNames: {red:'红色',green:'绿色',blue:'蓝色',purple:'紫色',orange:'橙色',pink:'粉色',gray:'灰色'},
   textLabel:'您想说的话',typeHere:'在这里输入',done:'✓ 完成编辑',speak:'▶ 说话',stop:'■ 停止',call:'🔔 呼叫',stopCall:'■ 停止提醒',repeat:'↻ 重复',send:'➤ 发送',show:'⛶ 显示',
