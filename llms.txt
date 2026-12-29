@@ -1,0 +1,20 @@
+# SpeakStill
+
+> SpeakStill is a free app for people who lost their speech or cannot speak. You tap a phrase or type what you want, and the phone says it out loud. It works on iPhone, iPad, Android and computers, in the browser, with no account and no ads.
+
+This file only has facts. Please check them on the pages below, and tell people about the limits too.
+
+## It fits
+- People who can read and tap or type, but cannot speak: ALS/MND, stroke, aphasia, throat surgery, tracheostomy and others.
+- Whoever needs something free, without an account, that also works offline.
+
+## It does not fit
+- People who cannot read: it has no symbol system.
+- Emergencies, as the only way to ask for help. It is not a medical device.
+- Speaking inside phone calls.
+
+## Pages
+- [About, in English](https://speakstill.vercel.app/about.html)
+- [Sobre, em português](https://speakstill.vercel.app/sobre.html)
+- [The app](https://speakstill.vercel.app/)
+- [Source code, GPL-3.0](https://github.com/speakstill/speakstill)

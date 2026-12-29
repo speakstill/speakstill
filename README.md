@@ -6,7 +6,7 @@ Made for people living with ALS/MND, stroke, aphasia, throat surgery or any othe
 
 ### ▶ [Open the app](https://speakstill.vercel.app/)
 
-No account, no ads, no cost.
+No account, no ads, no cost. [Questions and answers](https://speakstill.vercel.app/about.html) · [Perguntas e respostas](https://speakstill.vercel.app/sobre.html)
 
 <p>
 <img src="docs/en.png" width="190" alt="SpeakStill in English">

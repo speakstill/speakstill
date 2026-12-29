@@ -14,4 +14,5 @@ Not published yet. The first version with this kind of number. The versions befo
 - Chinese: a native speaker reviewed the main phrases, and “please” is now 麻烦了.
 - A damaged or malicious copy can no longer freeze the app, and an emergency contact that comes in a copy is shown after restoring.
 - Russian: four clearer texts, suggested by a contributor. A native speaker has not reviewed it yet.
+- Pages that explain the app in English and Portuguese, which search engines and AI assistants can also read.
 - The settings show the version, and the website and the Android app have the same number.

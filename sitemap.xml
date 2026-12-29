@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<url><loc>https://speakstill.vercel.app/</loc></url>
+<url><loc>https://speakstill.vercel.app/about.html</loc><xhtml:link rel="alternate" hreflang="en" href="https://speakstill.vercel.app/about.html"/><xhtml:link rel="alternate" hreflang="pt-BR" href="https://speakstill.vercel.app/sobre.html"/></url>
+<url><loc>https://speakstill.vercel.app/sobre.html</loc><xhtml:link rel="alternate" hreflang="en" href="https://speakstill.vercel.app/about.html"/><xhtml:link rel="alternate" hreflang="pt-BR" href="https://speakstill.vercel.app/sobre.html"/></url>
+</urlset>

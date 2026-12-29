@@ -240,6 +240,16 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         ok('malicious copy: ' + name, not outside and g.evaluate("!window.PWN&&!({}).PWN&&load('apiKey','')===''&&load('source','device')==='device'&&!load('helper',null)&&phrases.length<=3100&&$('text').value==='hello'"), outside)
     f = os.path.join(tmp, 'contact.json'); json.dump({'app': 'speakstill', 'everything': True, 'phrases': [{'id': 'a', 'text': 'Hi'}], 'settings': {'helper': {'name': 'Ana', 'phone': '+55 15 99999-0000'}}}, open(f, 'w')); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(600); ok('a contact that comes in a copy is shown', 'Emergency contact: Ana, +55 15 99999-0000.' in g.evaluate("$('copyStatus').textContent"))
 
+    # What is there for search engines and AIs, most of which do not run JavaScript: the same for them and for people
+    c = browser.new_context(java_script_enabled=False, viewport={'width': 320, 'height': 700}); g = c.new_page(); g.goto(URL); ok('without JavaScript the page says what the app is', 'free app for people who lost their speech' in g.inner_text('body') and 'app gratuito' in g.inner_text('body'))
+    g = browser.new_context(viewport={'width': 320, 'height': 700}).new_page()
+    for page, code in (('about.html', 'en'), ('sobre.html', 'pt-BR')):
+        g.goto(URL + page); data = json.loads(g.locator('script[type="application/ld+json"]').text_content())['@graph']
+        ok('page ' + page, g.get_attribute('html', 'lang') == code and g.evaluate('document.documentElement.scrollWidth<=innerWidth') and g.locator('h1').count() == 1)
+        ok('robots read only what people read: ' + page, [[x['name'], x['acceptedAnswer']['text']] for x in data[1]['mainEntity']] == g.evaluate("[...document.querySelectorAll('h2')].map(h=>[h.textContent,h.nextElementSibling.textContent])") and g.inner_text('.lead') == data[0]['description'])
+        ok('links of ' + page, all(os.path.exists(os.path.join(ROOT, x)) for x in g.evaluate("[...document.querySelectorAll('[href]')].map(e=>e.getAttribute('href').replace('https://speakstill.vercel.app/','./')).filter(x=>!x.startsWith('http'))")))
+    g = browser.new_context().new_page(); g.goto(URL); g.evaluate('navigator.serviceWorker.ready.then(()=>1)'); g.wait_for_timeout(700); g.reload(); g.goto(URL + 'about.html'); ok('who has the app also opens the pages', g.locator('h2').count() == 9); g.click('.go'); g.wait_for_timeout(300); ok('and goes back to the app', g.is_visible('#speak'))
+
     # The browser must not translate what is already in the person's language
     for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
 

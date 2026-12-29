@@ -20,6 +20,8 @@ self.addEventListener('activate', e => e.waitUntil(
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET' || !r.url.startsWith(self.registration.scope)) return; // never touches ElevenLabs
+  // Only the address of the app opens the app. The other pages, such as about.html, come from the site
+  if (r.mode === 'navigate' && !['', 'index.html'].includes(new URL(r.url).pathname.slice(new URL(self.registration.scope).pathname.length))) return;
   e.respondWith(caches.open(CACHE)
     .then(c => c.match(r.mode === 'navigate' ? './' : r, {ignoreSearch: true}))
     .then(saved => saved || fetch(r)));
