@@ -4,7 +4,7 @@ The version is at the end of the settings. A fix raises the last number, somethi
 
 ## 1.0.0
 
-Not published yet. The first version with this kind of number. The versions before it, up to 27, were numbered by a counter that only the code used.
+Published on 2026-12-29. The first version with this kind of number. The versions before it, up to 27, were numbered by a counter that only the code used.
 
 - Sizes: a page in the settings to choose the size of the buttons and letters by looking at examples.
 - Two fingers no longer zoom the page by accident.
