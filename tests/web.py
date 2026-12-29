@@ -223,6 +223,21 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
 
     g = new('zh-CN'); g.evaluate("phrases.find(p=>p.k==='please').text='麻烦您了';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('the second correction of a phrase also arrives', g.evaluate("phrases.find(p=>p.k==='please').text") == '麻烦了')
 
+    # Copies made to do harm: nothing runs, nothing leaves the page, and the app still opens and speaks
+    X = '<img src=x onerror="window.PWN=1"><script>window.PWN=1</script>'
+    harmful = {
+        'code': {'everything': True, 'phrases': [{'id': X, 'text': X, 'tag': X}], 'tags': [{'id': X, 'name': X, 'emoji': X, 'color': X}], 'recordings': [{'id': X, 'text': X, 'audio': 'data:text/html;base64,PHNjcmlwdD4='}], 'history': {'recent': [X], 'lastText': X, 'draft': X, 'lang': X}, 'settings': {'helper': {'name': X, 'phone': 'javascript:alert(1)'}, 'theme': X, 'size': X, 'lang': X}},
+        'prototype': json.loads('{"phrases":[{"id":"__proto__","text":"p","k":"__proto__","ids":{"__proto__":"x"}}],"tags":[{"id":"__proto__","name":"t"}],"settings":{"__proto__":{"PWN":1},"lang":"__proto__"},"history":{"lang":"__proto__","other":{"__proto__":["x"]}}}'),
+        'wrong types': {'phrases': [None, 1, [], {'text': {}}, {'text': 'ok', 'id': ['a'], 'tag': {}}], 'tags': [None, 1, {'id': 1}], 'recordings': [None, {'text': 'a', 'audio': 7}], 'settings': [1], 'history': 5, 'trashed': {}},
+        'key': {'everything': True, 'phrases': [], 'eleven': {'apiKey': 'sk_' + 'a' * 40, 'source': 'eleven'}, 'settings': {'apiKey': 'sk_' + 'b' * 40, 'source': 'eleven'}},
+        'huge text': {'everything': True, 'phrases': [{'id': 'g', 'text': 'A' * 3000000}, {'id': 'h', 'text': 'fine'}], 'tags': [{'id': 'q', 'name': 'B' * 3000000}], 'trashed': [{'id': 'r', 'text': 'C' * 3000000, 'when': 1}], 'history': {'recent': ['D' * 3000000], 'draft': 'E' * 3000000, 'lastText': 'F' * 3000000}},
+        'too many': {'phrases': [{'id': str(i), 'text': f'f{i}'} for i in range(100000)]},
+        'many': {'phrases': [{'id': str(i), 'text': f'phrase {i}'} for i in range(3000)]}}
+    for name, d in harmful.items():
+        g = new(); outside = []; g.on('request', lambda r: outside.append(r.url) if not r.url.startswith((URL, 'data:', 'blob:')) else None); f = os.path.join(tmp, 'bad.json'); json.dump({'app': 'speakstill', **d}, open(f, 'w')); g.set_input_files('#copyFile', f); g.wait_for_timeout(1200); g.reload(); g.wait_for_timeout(400); g.fill('#text', 'hello')
+        ok('malicious copy: ' + name, not outside and g.evaluate("!window.PWN&&!({}).PWN&&load('apiKey','')===''&&load('source','device')==='device'&&!load('helper',null)&&phrases.length<=3100&&$('text').value==='hello'"), outside)
+    f = os.path.join(tmp, 'contact.json'); json.dump({'app': 'speakstill', 'everything': True, 'phrases': [{'id': 'a', 'text': 'Hi'}], 'settings': {'helper': {'name': 'Ana', 'phone': '+55 15 99999-0000'}}}, open(f, 'w')); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(600); ok('a contact that comes in a copy is shown', 'Emergency contact: Ana, +55 15 99999-0000.' in g.evaluate("$('copyStatus').textContent"))
+
     # The browser must not translate what is already in the person's language
     for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
 

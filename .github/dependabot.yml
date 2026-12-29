@@ -1,0 +1,11 @@
+# The website has no dependencies. These are the ones of the Android app and of the tests, once a month and together, to avoid noise
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ['*'] } }
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: { interval: monthly }
+    groups: { android: { patterns: ['*'] } }

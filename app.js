@@ -66,7 +66,9 @@ save('offered', offered);
 save('tags', tags); save('phrases', phrases);
 let trashed = loadList('trashed'), recent = loadList('recent'), filter = load('filter', '');
 /* Each language has its own history: a sentence in Portuguese must not be read by an English voice. `recent` is the one of the language in use */
-const isList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()) : [];
+/* A huge text in a copy, by accident or on purpose, froze the app, and again each time it opened */
+const TEXT_MAX = 20000, PHRASES_MAX = 3000, fits = x => typeof x === 'string' && x.length <= TEXT_MAX;
+const isList = v => Array.isArray(v) ? v.filter(x => fits(x) && x.trim()) : [];
 const pickLangs = o => Object.fromEntries(Object.keys(I18N).map(l => [l, isList(o?.[l])]).filter(([, v]) => v.length));
 let recentOther = pickLangs(load('recentOther', {}));
 /* A ready-made phrase can have one recording in each language. The one in use is under its id, and "ids" keeps those of the other languages */
@@ -1116,13 +1118,16 @@ $('copyFile').onchange = async () => {
   const file = $('copyFile').files[0]; if (!file) return;
   let d; $('replace').hidden = $('useKey').hidden = true;
   if (file.size > COPY_MB * 1e6) { $('copyStatus').textContent = t('tooBig', {n: COPY_MB}); return }
-  try { d = JSON.parse(await file.text()); if (d.app === 'minha-voz') d = fromMinhaVoz(d); else if (d.app !== 'speakstill') throw 0; if (!Array.isArray(d.phrases)) throw 0 }
+  try { d = JSON.parse(await file.text()); if (d.app === 'minha-voz') d = fromMinhaVoz(d); else if (d.app !== 'speakstill') throw 0; if (!Array.isArray(d.phrases) || d.phrases.length > PHRASES_MAX) throw 0 }
   catch (e) { $('copyStatus').textContent = t('notCopy'); return }
   try {
+    d.phrases = d.phrases.filter(x => fits(x?.text));
+    d.tags = (Array.isArray(d.tags) ? d.tags : []).filter(x => fits(x?.name)).slice(0, 200).map(x => ({...x, emoji: fits(x.emoji) ? x.emoji : ''}));
+    d.trashed = (Array.isArray(d.trashed) ? d.trashed : []).filter(x => fits(x?.text)).slice(0, PHRASES_MAX);
     const tagHere = new Map(), phraseHere = new Map(), fresh = [], clashes = [], sounds = []; let r = 0, broken = 0;
     /* Everything is read before anything is changed, so a damaged copy does not stop halfway */
     for (const g of Array.isArray(d.recordings) ? d.recordings : []) try {
-      if (typeof g.text !== 'string') throw 0; sounds.push({id: g.id, text: g.text, blob: fromDataUrl(g.audio)}); g.audio = '';
+      if (!fits(g.text)) throw 0; sounds.push({id: g.id, text: g.text, blob: fromDataUrl(g.audio)}); g.audio = '';
     } catch (e) { broken++ }
     const settings = d.settings || {};
     if (I18N[settings.lang] && Object.keys(I18N).includes(settings.lang) && load('lang', null) === null) setLang(settings.lang);
@@ -1154,8 +1159,8 @@ $('copyFile').onchange = async () => {
       const join = (a, b = []) => [...new Set([...a, ...b])].slice(0, HISTORY);
       recent = join(recent, said[lang]); for (const l in said) if (l !== lang) recentOther[l] = join(recentOther[l] || [], said[l]);
       recentOther = pickLangs(recentOther); save('recent', recent); save('recentOther', recentOther);
-      if (!lastText && isText(d.history.lastText)) { lastText = d.history.lastText; save('lastText', lastText) }
-      if (!$('text').value && isText(d.history.draft)) setText(d.history.draft);
+      if (!lastText && fits(d.history.lastText) && isText(d.history.lastText)) { lastText = d.history.lastText; save('lastText', lastText) }
+      if (!$('text').value && fits(d.history.draft) && isText(d.history.draft)) setText(d.history.draft);
     }
     save('tags', tags); save('trashed', trashed); save('phrases', phrases);
     for (const g of sounds) {
@@ -1174,7 +1179,12 @@ $('copyFile').onchange = async () => {
     }
     const valid = (k, v) => k === 'rate' ? v >= .6 && v <= 1.6 : k === 'theme' ? [...$(k).options].some(o => o.value === v) : ['size', 'cards'].includes(k) && SIZES.some(x => x[0] === v);
     for (const k of SWITCHES) if (typeof settings[k] === 'boolean' && load(k, null) === null) { save(k, settings[k]); if ($(k)) $(k).checked = settings[k] }
-    if (d.everything === true && isText(settings.helper?.phone) && !load('helper', null)?.phone) { save('helper', {name: String(settings.helper.name || '').slice(0, 30), phone: settings.helper.phone.slice(0, 24)}); drawHelperFields() }
+    /* Whoever answers in an emergency must be who the person expects, so a contact that comes in a copy is shown at the end */
+    let helper = '';
+    if (d.everything === true && /^[\d\s()+.-]{3,24}$/.test(settings.helper?.phone) && !load('helper', null)?.phone) {
+      const name = isText(settings.helper.name) ? settings.helper.name.slice(0, 30) : '', phone = settings.helper.phone; save('helper', {name, phone}); drawHelperFields();
+      helper = ' ' + t('helperTitle') + ': ' + [name, phone].filter(Boolean).join(', ') + '.';
+    }
     for (const k of voiceKeys()) if (isText(settings[k]) && load(k, null) === null) save(k, settings[k]);
     for (const [k, v] of Object.entries(settings)) if (v != null && valid(k, v) && load(k, null) === null) { if (k === 'cards') save(k, v); else if (k === 'size') setLook(k, v); else { $(k).value = v; $(k).onchange() } }
     await readRecordings(); fillTagSelect($('newPhraseTag'), 'talk'); renderAll(); fitTop(); offerKey(d.eleven, d.audios);
@@ -1183,7 +1193,7 @@ $('copyFile').onchange = async () => {
       $('replace').onclick = async () => { for (const c of clashes) await putRecording(...c); await readRecordings(); $('replace').hidden = true; $('copyStatus').textContent = t('replaced') };
     }
     if (d.everything) markCopy(false, Math.min(file.lastModified || Date.now(), Date.now()));
-    $('copyStatus').textContent = t('restored', {n: fresh.length, r}) + (broken ? ' ' + t('brokenAudio', {n: broken}) : '');
+    $('copyStatus').textContent = t('restored', {n: fresh.length, r}) + (broken ? ' ' + t('brokenAudio', {n: broken}) : '') + helper;
   } catch (e) { $('copyStatus').textContent = t('restoreFailed') }
 };
 
