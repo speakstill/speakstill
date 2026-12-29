@@ -7,6 +7,7 @@ The version is at the end of the settings. A fix raises the last number, somethi
 - The alert is quiet during the phone call to the emergency contact, so who answers can hear. When the call ends, it rings again until someone stops it.
 - Android app: the voices show whether they are female or male, the country, and which ones need the internet. Without internet, a voice of the phone speaks instead of failing.
 - After choosing the language, its button goes to the end of the phrases at once.
+- Chinese: a native speaker rewrote the message to the emergency contact.
 
 ## 1.0.0
 
