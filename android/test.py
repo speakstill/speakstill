@@ -35,6 +35,9 @@ alarm = lambda: 'usage=USAGE_ALARM' in sh("dumpsys audio | grep 'state:started'"
 try:
     subprocess.run(['adb', 'install', '-r', OUT + '/speakstill-test.apk'], check=True); sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS'); subprocess.run(['adb', 'logcat', '-c']); start(); ws = connect(); time.sleep(4)
     front(); shot('2-home')
+    for _ in range(40): # the emulator is sometimes slow to open it for the first time
+        if js("typeof deviceVoices === 'function' && !!window.nativeApp && document.querySelectorAll('.phrase').length") == 35: break
+        time.sleep(1)
     ok('app loaded', js("!!window.nativeApp && document.querySelectorAll('.phrase').length") == 35); ok('webview', True, js('navigator.userAgent'))
     for _ in range(20):
         v = js('speechSynthesis.getVoices().length')
