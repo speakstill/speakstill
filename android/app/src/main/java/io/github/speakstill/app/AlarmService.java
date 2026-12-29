@@ -18,7 +18,8 @@ public class AlarmService extends Service {
     private MediaPlayer player;
     private PowerManager.WakeLock lock;
     private int volumeBefore = -1, attempt = 0;
-    private final Handler again = new Handler(Looper.getMainLooper());
+    private boolean inCall, quiet;
+    private final Handler again = new Handler(Looper.getMainLooper()), watch = new Handler(Looper.getMainLooper());
     private final AudioAttributes use = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -57,14 +58,39 @@ public class AlarmService extends Service {
             audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
         } catch (SecurityException e) { volumeBefore = -1; }
         sound();
+        vibrate();
+        inCall = audio.getMode() == AudioManager.MODE_IN_CALL;
+        watch.postDelayed(this::watchCall, 500);
+    }
+
+    private void vibrate() {
         Vibrator v = getSystemService(Vibrator.class);
         if (v != null) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 600, 200, 600, 200, 600, 500}, 0), use);
+    }
+
+    /* Who answers the phone call must be able to hear, so the alarm is quiet while the call lasts. After it, the alarm
+       comes back, because nobody may have answered. Only a call that starts after the alarm makes it quiet: whoever taps
+       the button during a call wants the noise. Calls of other apps do not count, because some leave that mode on by mistake */
+    private void watchCall() {
+        if (!ringing) return;
+        boolean now = getSystemService(AudioManager.class).getMode() == AudioManager.MODE_IN_CALL;
+        if (now != inCall) {
+            inCall = now;
+            if (now) {
+                quiet = true;
+                again.removeCallbacksAndMessages(null);
+                if (player != null) { player.release(); player = null; }
+                Vibrator v = getSystemService(Vibrator.class);
+                if (v != null) v.cancel();
+            } else if (quiet) { quiet = false; sound(); vibrate(); }
+        }
+        watch.postDelayed(this::watchCall, 500);
     }
 
     /* A call for help must not go silent. If the sound fails, at the start or later, it tries again until someone
        stops it, first with the siren of the app and then with the alarm sound of the phone */
     private void sound() {
-        if (!ringing) return;
+        if (!ringing || quiet) return;
         if (player != null) player.release();
         Uri siren = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.siren), phone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         try {
@@ -83,6 +109,7 @@ public class AlarmService extends Service {
         if (ringing) {
             ringing = false;
             again.removeCallbacksAndMessages(null);
+            watch.removeCallbacksAndMessages(null);
             if (player != null) player.release();
             Vibrator v = getSystemService(Vibrator.class);
             if (v != null) v.cancel();

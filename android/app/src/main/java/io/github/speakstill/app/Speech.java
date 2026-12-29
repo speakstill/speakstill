@@ -79,7 +79,7 @@ class Speech {
                 String tag = v.getLocale().toLanguageTag();
                 int n = count.merge(tag, 1, Integer::sum);
                 out.put(new JSONObject().put("voiceURI", v.getName()).put("lang", tag).put("localService", !v.isNetworkConnectionRequired())
-                    .put("name", v.getLocale().getDisplayName() + " " + n + (v.isNetworkConnectionRequired() ? " 🌐" : "")));
+                    .put("name", v.getLocale().getDisplayName() + " " + n)); // app.js gives better names to the ones it knows
             }
         } catch (RuntimeException | JSONException ignored) {}
         return out.toString();

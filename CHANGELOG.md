@@ -2,6 +2,12 @@
 
 The version is at the end of the settings. A fix raises the last number, something new raises the middle one, and a new way of using the app raises the first.
 
+## 1.0.1
+
+- The alert is quiet during the phone call to the emergency contact, so who answers can hear. When the call ends, it rings again until someone stops it.
+- Android app: the voices show whether they are female or male, the country, and which ones need the internet. Without internet, a voice of the phone speaks instead of failing.
+- After choosing the language, its button goes to the end of the phrases at once.
+
 ## 1.0.0
 
 Published on 2026-12-29. The first version with this kind of number. The versions before it, up to 27, were numbered by a counter that only the code used.
