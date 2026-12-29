@@ -1,0 +1,20 @@
+name: Temporary key script test
+on: pull_request
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File android\tmp-key.ps1 -SemPausa -Pasta "%RUNNER_TEMP%\chave teste"
+      - shell: powershell
+        run: |
+          $f = "$env:RUNNER_TEMP\chave teste\speakstill.p12"; $c = Get-Clipboard -Raw
+          if ($c.Trim() -ne [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))) { throw 'the clipboard is not the key' }
+          (Get-Item $f).Length
+          powershell -NoProfile -ExecutionPolicy Bypass -File android\tmp-key.ps1 -SemPausa -Pasta "$env:RUNNER_TEMP\chave teste"
+          if ($LASTEXITCODE -ne 1) { throw 'it replaced a key that existed' }
+          exit 0
