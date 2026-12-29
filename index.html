@@ -8,7 +8,9 @@
      and a phrase changed like that would show one thing and say another. app.js allows it again for languages that we do not have -->
 <meta name="google" content="notranslate">
 <meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- No pinch to zoom: two fingers by accident pushed Speak and Call out of the screen. Whoever needs it larger has the page Sizes in the settings,
+     and Chrome on Android can still allow zoom in every site, in its accessibility settings -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>SpeakStill: free text-to-speech app for people who cannot speak</title>
 <meta name="description" content="Free, open-source AAC app. Type or tap a phrase and your phone says it out loud. Made for ALS/MND, stroke, aphasia and other causes of speech loss. Works offline, no account.">
 <!-- What people see when the link is sent by WhatsApp and others. It cannot follow the language of who receives it, so it has Portuguese and English -->
@@ -124,9 +126,8 @@
       <button class="line" data-sub="call"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span data-t="callTitle"></span></button>
     </div>
     <div class="lines">
-      <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-text"/></svg><span data-t="textSize"></span><select id="size"><option value="" data-t="sizeNormal"></option><option value="large" data-t="sizeLarge"></option><option value="xlarge" data-t="sizeXlarge"></option></select></label>
+      <button class="line" data-sub="sizes"><svg class="ico" aria-hidden="true"><use href="#i-text"/></svg><span><span data-t="sizes"></span><small data-t="sizesHelp"></small></span><span class="value" id="sizeNow"></span></button>
       <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-colors"/></svg><span data-t="colors"></span><select id="theme"><option value="" data-t="themeAuto"></option><option value="light" data-t="themeLight"></option><option value="dark" data-t="themeDark"></option></select></label>
-      <label class="line"><svg class="ico" aria-hidden="true"><use href="#i-simple"/></svg><span><span data-t="simple"></span><small data-t="simpleHelp"></small></span><input type="checkbox" role="switch" id="simple"></label>
       <label class="line"><svg class="ico" aria-hidden="true"><use href="#i-suggest"/></svg><span><span data-t="suggest"></span></span><input type="checkbox" role="switch" id="suggest"></label>
       <label class="line"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span><span data-t="lock"></span><small data-t="lockHelp"></small></span><input type="checkbox" role="switch" id="lock"></label>
     </div>
@@ -145,6 +146,11 @@
     <p id="installNote" class="muted" data-t="installNote"></p>
   </div></div>
   <div class="sub" id="sub-guide" data-title="guideTitle" hidden><div class="card" id="guide"></div></div>
+  <!-- No card around it: each example is as wide as the real screen, so it has the real size -->
+  <div class="sub" id="sub-sizes" data-title="sizes" hidden>
+    <fieldset class="options"><legend data-t="buttonSize"></legend><div id="cardSizes"></div></fieldset>
+    <fieldset class="options"><legend data-t="textSize"></legend><div id="textSizes"></div></fieldset>
+  </div>
   <div class="sub" id="sub-voice" data-title="voice" hidden><div class="card">
     <label for="source" data-t="whichVoice"></label>
     <select id="source"><option value="device" data-t="deviceVoice"></option><option value="eleven" data-t="extVoiceFull"></option></select>

@@ -553,7 +553,7 @@ function drawPhrases() {
     const b = button(n, () => { filter = id; save('filter', id); drawPhrases() }); b.setAttribute('aria-pressed', filter === id); return b;
   }));
   $('phrases').replaceChildren(...inOrder().filter(p => !filter || p.tag === filter).map(phraseButton));
-  const simple = load('simple', false);
+  const simple = load('simple', false); $('phrases').className = 'grid ' + load('cards', '');
   $('filters').parentElement.hidden = $('phrases').hidden = simple; $('simpleView').hidden = !simple; $('top').classList.toggle('simple', simple);
   if (simple) drawSimple();
   drawOffer(); setPhase(now.phase, now.text); fitButtons();
@@ -802,7 +802,7 @@ for (const b of all('nav button')) b.onclick = () => b.dataset.tab === 'settings
 let openedSub = '', menuAt = 0;
 function openSub(id) {
   if (openedSub || !$('sub-' + id)) return;
-  menuAt = scrollY; openedSub = id; drawSub(); scrollTo(0, 0); $('subBack').focus({preventScroll: true});
+  menuAt = scrollY; openedSub = id; drawSub(); fitButtons(); scrollTo(0, 0); $('subBack').focus({preventScroll: true});
   /* The back gesture of the phone returns to the menu instead of closing the app */
   if (!window.nativeApp) history.pushState({sub: id}, '');
 }
@@ -811,7 +811,7 @@ function closeSub() {
   (document.querySelector('[data-sub="' + id + '"]') || $('install')).focus({preventScroll: true});
 }
 function drawSub() {
-  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub; drawUpdate();
+  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub; drawUpdate(); drawSizes();
   for (const s of all('.sub')) s.hidden = s.id !== 'sub-' + openedSub;
   if (openedSub) $('subTitle').textContent = t($('sub-' + openedSub).dataset.title);
 }
@@ -936,10 +936,34 @@ if (canSpeak) speechSynthesis.onvoiceschanged = drawDeviceVoices;
 $('deviceVoice').onchange = () => save('deviceVoice_' + lang, $('deviceVoice').value);
 const drawRate = () => { $('rateValue').textContent = Number($('rate').value).toLocaleString(document.documentElement.lang, {minimumFractionDigits: 1}) + '×' };
 $('rate').oninput = drawRate; $('rate').onchange = () => save('rate', $('rate').value);
-for (const id of ['size', 'theme']) $(id).onchange = () => {
-  const v = $(id).value, d = document.documentElement.dataset; save(id, v); v ? d[id] = v : delete d[id]; fitField();
-};
-for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
+const setLook = (k, v) => { const d = document.documentElement.dataset; save(k, v); v ? d[k] = v : delete d[k]; fitField() };
+$('theme').onchange = () => setLook('theme', $('theme').value);
+/* Sizes are chosen by looking: each option shows the person's own phrases in the real size. The simple screen is the last step of the buttons */
+const SIZES = [['', 'sizeNormal'], ['large', 'sizeLarge'], ['xlarge', 'sizeXlarge']], TEXT_PX = {'': 18, large: 21, xlarge: 24};
+function sampleOf(p) {
+  const s = make('span', {className: 'phrase'}, make('span', {textContent: iconOf(p)}), make('span', {textContent: p.text}));
+  s.dataset.color = tagOf(p.tag)?.color || ''; return s;
+}
+function drawSizes() {
+  const simple = load('simple', false), cards = load('cards', ''), size = load('size', ''), some = inOrder().slice(0, 4);
+  $('sizeNow').textContent = t(simple ? 'simple' : SIZES.find(x => x[0] === cards)?.[1] || 'sizeNormal');
+  if (openedSub !== 'sizes') { $('cardSizes').replaceChildren(); $('textSizes').replaceChildren(); return }
+  const option = (group, value, on, name, choose, ...more) => {
+    const i = make('input', {type: 'radio', name: group, value, checked: on}); i.onchange = choose;
+    return make('label', {className: 'option'}, make('span', {className: 'name'}, i, name), ...more);
+  };
+  const sample = (kind, n) => { const s = make('div', {className: 'sample ' + kind}, ...some.slice(0, n).map(sampleOf)); s.setAttribute('aria-hidden', 'true'); return s };
+  $('cardSizes').replaceChildren(
+    ...SIZES.map(([v, k]) => option('cards', v, !simple && v === cards, t(k), () => { save('simple', false); save('cards', v); sizeChosen() }, sample('grid ' + v, v === 'xlarge' ? 1 : 2))),
+    option('cards', 'simple', simple, t('simple'), () => { save('simple', true); sizeChosen() }, make('small', {textContent: t('simpleHelp')}), sample('giant', 4)));
+  $('textSizes').replaceChildren(...SIZES.map(([v, k]) => { const name = make('span', {textContent: t(k)}); name.style.fontSize = TEXT_PX[v] + 'px'; return option('size', v, v === size, name, () => { setLook('size', v); sizeChosen() }) }));
+}
+/* Only what is around the choice changes, so the finger and the keyboard stay on it */
+function sizeChosen() {
+  const simple = load('simple', false); $('sizeNow').textContent = t(simple ? 'simple' : SIZES.find(x => x[0] === load('cards', ''))[1]);
+  drawPhrases();
+}
+for (const id of ['suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
 /* In alphabetical order, by the name that each language gives itself. The order is the same on every phone: Latin letters, Cyrillic, Chinese */
 const langs = Object.entries(I18N).sort((a, b) => a[1].name.localeCompare(b[1].name, 'en'));
 $('lang').replaceChildren(...langs.map(([c, l]) => new Option(l.name, c)));
@@ -971,7 +995,7 @@ async function makeCopy(everything) {
   await databaseSoon(20000); await readRecordings();
   const kept = [...phrases, ...(everything ? trashed : [])], recs = [], audios = [];
   for (const id of recordings.keys()) if (kept.some(p => idsOf(p).includes(id))) { const r = await getRecording(id); recs.push(JSON.stringify({id, text: r.text, audio: await toDataUrl(r.blob)})) }
-  const data = {app: 'speakstill', version: 2, phrases, tags, settings: setTo(['rate', 'theme', 'size'])};
+  const data = {app: 'speakstill', version: 2, phrases, tags, settings: setTo(['rate', 'theme', 'size', 'cards'])};
   if (everything) {
     Object.assign(data.settings, setTo(['lang', ...SWITCHES, ...voiceKeys()]));
     Object.assign(data, {everything: true, trashed, history: {recent, lang, other: recentOther, lastText, draft: load('draft', '')}});
@@ -1124,10 +1148,10 @@ $('copyFile').onchange = async () => {
       if (recordings.has(p.id) || !fresh.includes(p)) { clashes.push([p.id, g.text, g.blob]); continue }
       await putRecording(p.id, g.text, g.blob); r++;
     }
-    const valid = (k, v) => k === 'rate' ? v >= .6 && v <= 1.6 : ['theme', 'size'].includes(k) && [...$(k).options].some(o => o.value === v);
-    for (const k of SWITCHES) if (typeof settings[k] === 'boolean' && load(k, null) === null) { save(k, settings[k]); $(k).checked = settings[k] }
+    const valid = (k, v) => k === 'rate' ? v >= .6 && v <= 1.6 : k === 'theme' ? [...$(k).options].some(o => o.value === v) : ['size', 'cards'].includes(k) && SIZES.some(x => x[0] === v);
+    for (const k of SWITCHES) if (typeof settings[k] === 'boolean' && load(k, null) === null) { save(k, settings[k]); if ($(k)) $(k).checked = settings[k] }
     for (const k of voiceKeys()) if (isText(settings[k]) && load(k, null) === null) save(k, settings[k]);
-    for (const [k, v] of Object.entries(settings)) if (v != null && valid(k, v) && load(k, null) === null) { $(k).value = v; $(k).onchange() }
+    for (const [k, v] of Object.entries(settings)) if (v != null && valid(k, v) && load(k, null) === null) { if (k === 'cards') save(k, v); else if (k === 'size') setLook(k, v); else { $(k).value = v; $(k).onchange() } }
     await readRecordings(); fillTagSelect($('newPhraseTag'), 'talk'); renderAll(); fitTop(); offerKey(d.eleven, d.audios);
     if (clashes.length) {
       $('replace').hidden = false; $('replace').textContent = t('replaceAsk', {n: clashes.length});
@@ -1220,6 +1244,9 @@ window.onNativeBack = () => {
   return false;
 };
 
+/* Safari ignores the request in the page not to zoom, and this event exists only there */
+document.addEventListener('gesturestart', e => e.preventDefault());
+
 /* ---------- Start ---------- */
 function renderAll() {
   translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
@@ -1227,8 +1254,8 @@ function renderAll() {
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
   drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); drawCopy(); drawCopyButtons(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }
-for (const [id, d] of [['source', 'device'], ['rate', 1], ['size', ''], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
-$('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('simple').checked = load('simple', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);
+for (const [id, d] of [['source', 'device'], ['rate', 1], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
+$('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);
 $('text').value = load('draft', '');
 renderAll(); openTab('phrases');
 if (newStarters().length && neverEdited()) addStarters(newStarters());

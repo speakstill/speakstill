@@ -179,6 +179,29 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     n.evaluate("broken=true;save('lastCopy',null)"); n.click('#cloudCopy'); n.wait_for_timeout(400); n.click('#keepCopy'); n.wait_for_timeout(200); ok('if the phone refuses, it says what to do and marks nothing', 'could not be sent' in n.inner_text('#copyStatus') and n.evaluate("load('lastCopy',null)===null"))
     text = n.evaluate('shared[0].text()'); f = os.path.join(tmp, 'copy.txt'); open(f, 'w').write(text); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and the .txt can be restored', 'Copy restored' in g.evaluate("$('copyStatus').textContent"))
 
+    # Sizes: every choice shows an example in its real size, and choosing changes the phrases
+    g = new(); g.click('nav [data-tab=settings]'); g.click('[data-sub=sizes]'); real = lambda q: g.evaluate("q=>{const r=document.querySelector(q).getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]}", q)
+    ok('sizes: four choices with examples', g.locator('#cardSizes .option').count() == 4 and g.locator('#cardSizes .sample .phrase').count() == 9 and g.is_checked('#cardSizes input[value=""]'))
+    for v in ('large', 'xlarge'):
+        example = real(f'#cardSizes .option:has(input[value={v}]) .phrase'); g.check(f'#cardSizes input[value={v}]'); g.click('nav [data-tab=phrases]'); g.wait_for_timeout(150); ok('the example has the real size: ' + v, real('#phrases .phrase') == example, [real('#phrases .phrase'), example]); ok('sizes fit ' + v, g.evaluate('document.documentElement.scrollWidth<=innerWidth')); g.click('nav [data-tab=settings]'); ok('the menu tells the size ' + v, g.inner_text('#sizeNow') == {'large': 'Large', 'xlarge': 'Very large'}[v]); g.click('[data-sub=sizes]')
+    g.check('#cardSizes input[value=simple]'); g.check('#textSizes input[value=large]'); ok('simple screen and letters from the same page', g.evaluate("load('simple')===true&&document.documentElement.dataset.size==='large'&&document.activeElement.value==='large'")); g.reload(); g.wait_for_timeout(300); ok('sizes stay', g.is_visible('#simpleView') and g.evaluate("getComputedStyle(document.documentElement).fontSize") == '21px')
+    g.evaluate("save('simple',false);drawPhrases()"); ok('and leaving the simple screen returns to the chosen size', g.evaluate("$('phrases').className") == 'grid xlarge')
+    for code in ('de', 'ru', 'pt'):
+        for w in (320, 390):
+            for size in ('', 'xlarge'):
+                g.set_viewport_size({'width': w, 'height': 780}); g.evaluate(f"lang='{code}';save('lang',lang);save('cards','large');setLook('size','{size}');renderAll();openTab('settings');openSub('sizes')"); ok(f'sizes page fits {code} {w} {size}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&![...document.querySelectorAll('.phrase')].some(e=>e.scrollWidth>e.clientWidth+1)")); g.evaluate("closeSub();openTab('phrases')"); ok(f'large buttons fit {code} {w} {size}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&![...document.querySelectorAll('.phrase')].some(e=>e.scrollWidth>e.clientWidth+1)"))
+
+    # Two fingers do not zoom, but one still scrolls. Without the lock the same two fingers must zoom, or this test would prove nothing.
+    # The second case is Safari, which ignores what the page asks in the viewport
+    LOOSE = "document.querySelector('meta[name=viewport]').content='width=device-width, initial-scale=1'"
+    for name, change, zooms in [('locked', '0', False), ('locked as in Safari', LOOSE, False), ('without the lock', LOOSE + ";document.documentElement.style.touchAction='auto'", True)]:
+        c = browser.new_context(viewport={'width': 390, 'height': 700}, is_mobile=True, has_touch=True, device_scale_factor=2, service_workers='block'); g = c.new_page(); g.goto(URL); g.wait_for_timeout(300); g.evaluate(change); s = c.new_cdp_session(g)
+        for fingers in ([[(190, 600 - i * 20)] for i in range(16)], [[(180 - i * 8, 500), (210 + i * 8, 500)] for i in range(16)]):
+            for i, points in enumerate(fingers): s.send('Input.dispatchTouchEvent', {'type': 'touchMove' if i else 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': n} for n, (x, y) in enumerate(points)]}); g.wait_for_timeout(20)
+            s.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); g.wait_for_timeout(400)
+            if len(fingers[0]) == 1: ok('one finger scrolls: ' + name, g.evaluate('scrollY') > 100)
+        ok('two fingers, zoom ' + name, (g.evaluate('visualViewport.scale') > 1.5) == zooms, g.evaluate('visualViewport.scale'))
+
     # The browser must not translate what is already in the person's language
     for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
 

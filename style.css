@@ -5,7 +5,7 @@
   --red:#ff7a70;--red-f:#2e1718;--green:#6ad18c;--green-f:#13291b;--blue:#6cb4ff;--blue-f:#132336;--purple:#c79bff;--purple-f:#241933;--orange:#ffab70;--orange-f:#33200f;--pink:#ff8fc0;--pink-f:#331523;--gray:#a9b8be;--gray-f:#20292d;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0d1619;--card:#172327;--ink:#eef5f6;--mut:#a7bcc2;--line:#314449;--ac:#5fd3d6;--soft:#103236;--on:#04282a;--warn:#ff8a80;
   --red:#ff7a70;--red-f:#2e1718;--green:#6ad18c;--green-f:#13291b;--blue:#6cb4ff;--blue-f:#132336;--purple:#c79bff;--purple-f:#241933;--orange:#ffab70;--orange-f:#33200f;--pink:#ff8fc0;--pink-f:#331523;--gray:#a9b8be;--gray-f:#20292d;color-scheme:dark}
-html{font-size:18px}
+html{font-size:18px;touch-action:pan-x pan-y} /* moves with a finger, but does not zoom with two */
 :root[data-size="large"]{font-size:21px}
 :root[data-size="xlarge"]{font-size:24px}
 *{box-sizing:border-box}
@@ -117,6 +117,18 @@ details[open]>summary::before{content:'▾'}
 
 .phrase .mic{margin-left:auto;font-size:1rem}
 
+/* Larger phrase buttons, chosen in the settings */
+.grid.large{grid-template-columns:repeat(auto-fill,minmax(min(100%,9rem),1fr))}
+.grid.xlarge{grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))}
+.grid.large .phrase{position:relative;flex-direction:column;justify-content:center;text-align:center;gap:6px;min-height:136px;font-size:1.3rem;line-height:1.2}
+.grid.large .phrase span{max-width:100%}
+.grid.large .phrase span:first-child{font-size:2.3rem}
+.grid.large .phrase .mic{margin:0;position:absolute;top:6px;right:8px}
+.grid.xlarge .phrase{gap:16px;min-height:136px;font-size:1.75rem;line-height:1.2}
+.grid.xlarge .phrase span:first-child{font-size:2.9rem}
+.grid.large .phrase.tight{font-size:1.05rem}
+.grid.xlarge .phrase.tight{font-size:1.35rem}
+
 /* Simple screen: few and very large buttons */
 .giant{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .giant .phrase{flex-direction:column;justify-content:center;text-align:center;gap:4px;padding:8px;min-height:clamp(92px,14vh,190px);font-size:1.3rem;line-height:1.2;border-width:3px}
@@ -174,6 +186,19 @@ input[role=switch]:checked::before{transform:translateX(24px);background:var(--o
 .subhead h2{font-size:1.3rem}
 .sub .card{border-width:1px;border-radius:24px;padding:18px 16px;gap:12px}
 .sub .topic:first-child{border-top:0}
+/* Sizes: each choice shows how it looks */
+.options{border:0;margin:0 0 26px;padding:0;min-width:0}
+.options legend{padding:0;margin:0 0 14px;font-size:1.15rem;font-weight:700}
+.options>div{display:flex;flex-direction:column;gap:22px}
+.option{display:block;margin:0;padding:0;cursor:pointer;border-radius:14px;outline:3px solid transparent;outline-offset:6px}
+.option:has(input:checked){outline-color:var(--ac)}
+.option .name{display:flex;align-items:center;gap:12px;min-height:52px;font-weight:600}
+.option .name input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--ac)}
+.option small{display:block;margin:0 0 8px;color:var(--mut);font-size:.82rem;font-weight:400;line-height:1.3}
+.sample{pointer-events:none}
+.sample .phrase{border-style:solid;border-width:2px;border-left-width:8px;border-radius:14px;padding:8px 12px;font-weight:600}
+.giant.sample .phrase{border-width:3px;padding:8px}
+#textSizes{gap:14px}
 /* Steps to install: the drawing of the button to look for, then what to do */
 .steps{list-style:none;counter-reset:step;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
 .steps li{counter-increment:step;display:grid;grid-template-columns:auto 52px 1fr;gap:12px;align-items:center;margin:0}
@@ -211,6 +236,10 @@ dialog button{min-height:64px}
   :root:not([data-size]) .filters.three{display:flex}
   .filters button,:root[data-size] .filters button,.filters:not(.three) button{font-size:1rem;min-height:52px;padding:4px 18px}
   .grid{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:12px}
+  .grid.large{grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}
+  .grid.xlarge{grid-template-columns:repeat(auto-fill,minmax(20rem,1fr))}
+  .grid.large .phrase{font-size:1.6rem;min-height:160px}
+  .grid.xlarge .phrase{font-size:2.1rem;min-height:170px}
   .phrase{font-size:1.25rem;min-height:104px;gap:12px;-webkit-hyphens:manual;hyphens:manual}
   .phrase span:first-child{font-size:2rem}
   .giant .phrase{font-size:1.8rem;min-height:clamp(110px,17vh,230px)}
