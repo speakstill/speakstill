@@ -38,13 +38,13 @@ No account, no ads, no cost. [Questions and answers](https://speakstill.vercel.a
 2. Open **Settings** and tap **Install on this device**, or choose **Add to Home screen** in the browser menu.
 3. Always open it by that icon, and save a backup in **Settings** after customizing.
 
-## Android app (test version)
+## Android app
 
 The site already works as an app. The Android version adds what a site cannot do: the call button rings at full alarm volume, even in silent mode and with the screen off, and the phone's own voice can be sent as an audio file.
 
-**[Download the test app (APK)](https://github.com/speakstill/speakstill/releases/download/android-test/speakstill-test.apk)**
+**[Download the Android app (APK)](https://github.com/speakstill/speakstill/releases/download/android/speakstill.apk)**
 
-It is for testing only. It keeps its own data, so save a backup on the site and restore it in the app. Android warns that it does not come from the store. See [android/README.md](android/README.md).
+It needs Android 8 or newer. It keeps its own data, so save a backup on the site and restore it in the app. Android warns that it does not come from the store. To update, download it again and install it over the old one: everything stays. See [android/README.md](android/README.md).
 
 ## Privacy
 
