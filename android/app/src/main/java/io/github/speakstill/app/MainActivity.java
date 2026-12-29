@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
                     byte[] start = new byte[2048];
                     int n = 0;
                     try (InputStream in = c.getInputStream()) { for (int r; n < start.length && (r = in.read(start, n, start.length - n)) > 0; ) n += r; }
-                    Matcher m = Pattern.compile("\\d+\\.\\d+\\.\\d+").matcher(new String(start, 0, n, StandardCharsets.UTF_8));
+                    Matcher m = Pattern.compile("\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}").matcher(new String(start, 0, n, StandardCharsets.UTF_8));
                     if (m.find()) tell("version", m.group());
                 } catch (IOException | RuntimeException e) { android.util.Log.i("SpeakStill", "no answer about the version"); }
                 finally { if (c != null) c.disconnect(); }
