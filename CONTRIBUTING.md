@@ -44,7 +44,8 @@ Before opening a pull request:
 - Check that speech works offline and when ElevenLabs fails.
 - Do not lose data already saved on phones. Changes in the database need a migration.
 - Do not add ads, libraries loaded from other sites or any tracking besides the visit count that already exists. It must never see phrases, texts, recordings, voices or keys.
-- Raise the number of `CACHE` in `sw.js`, or phones will keep the old version.
+- If what the app does changes, change `about.html`, `sobre.html` and `llms.txt` too. They say what it does not do as well, and nothing hidden for robots.
+- Raise the version in `CACHE`, in `sw.js`, and in `VERSION`, in `app.js`, or phones will keep the old one. Say what changed in `CHANGELOG.md`. A fix raises the last number (1.0.1), something new raises the middle one (1.1.0), and a new way of using the app raises the first (2.0.0).
 - Never include API keys.
 - Do not loosen the Content-Security-Policy in `index.html`, and do not build HTML from text (`innerHTML`).
 

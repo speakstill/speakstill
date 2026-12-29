@@ -8,7 +8,9 @@
      and a phrase changed like that would show one thing and say another. app.js allows it again for languages that we do not have -->
 <meta name="google" content="notranslate">
 <meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- No pinch to zoom: two fingers by accident pushed Speak and Call out of the screen. Whoever needs it larger has the page Sizes in the settings,
+     and Chrome on Android can still allow zoom in every site, in its accessibility settings -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>SpeakStill: free text-to-speech app for people who cannot speak</title>
 <meta name="description" content="Free, open-source AAC app. Type or tap a phrase and your phone says it out loud. Made for ALS/MND, stroke, aphasia and other causes of speech loss. Works offline, no account.">
 <!-- What people see when the link is sent by WhatsApp and others. It cannot follow the language of who receives it, so it has Portuguese and English -->
@@ -21,6 +23,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://speakstill.vercel.app/">
 <meta name="theme-color" content="#00696f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -30,6 +33,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- The app is drawn by JavaScript. Without it, and for most of the robots of search engines and AIs, the page was empty -->
+<noscript><h1>SpeakStill</h1><p>SpeakStill is a free app for people who lost their speech or cannot speak. You tap a phrase or type what you want, and the phone says it out loud. It works on iPhone, iPad, Android and computers, in the browser, with no account and no ads. <a href="about.html">About SpeakStill</a></p><p lang="pt-BR">O SpeakStill é um app gratuito para quem perdeu a fala ou não consegue falar. A pessoa toca em uma frase ou escreve o que quer, e o celular fala em voz alta. Funciona no iPhone, no iPad, no Android e no computador, pelo navegador, sem cadastro e sem anúncios. <a href="sobre.html">Sobre o SpeakStill</a></p><p>The app needs JavaScript. O app precisa de JavaScript.</p></noscript>
 <!-- Icons of the settings -->
 <svg hidden><symbol id="i-install" viewBox="0 0 24 24"><path d="M12 3v11M7.5 10 12 14.5 16.5 10M5 20h14"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8.500-2v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4c-3.500 0-6.500.5-8.500 2zM12 6v14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3.500 6 3.500 9s-.5 6-3.500 9c-3-3-3.500-6-3.500-9S9 6 12 3z"/></symbol><symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4"/></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M3 18 8 6l5 12M4.700 14h6.600M14.500 18l3.250-8L21 18M15.700 15.300h4.100"/></symbol><symbol id="i-colors" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></symbol><symbol id="i-simple" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="6" height="16" rx="2"/></symbol><symbol id="i-suggest" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4.500 4V16H4zM8 9h8M8 12.500h5"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M12 15.500V4M8 8l4-4 4 4M4.500 14v6h15v-6"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.500 6v5.500c0 4.500 3 7.800 7.500 9.500 4.500-1.700 7.500-5 7.500-9.500V6zM9 12l2.200 2.200L15.200 10"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.500 7 8.500 6 8.500-6"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol><symbol id="i-lines" viewBox="0 0 24 24"><path d="M5 7.500h14M5 12h14M5 16.500h14"/></symbol><symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5.500" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="18.500" cy="12" r="1.300"/></g></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.500V3.500M8.500 7 12 3.500 15.500 7M8 10H5.500v10.500h13V10H16"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.500" y="2.500" width="11" height="19" rx="2.500"/><path d="M10.500 18.500h3"/></symbol><symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5z"/></symbol></svg>
 <header id="top"><div>
@@ -43,6 +48,8 @@
     <button id="done" class="primary" data-t="done" hidden></button>
     <button id="speak" class="primary"></button>
   </div>
+  <!-- Only while the alert rings, if there is a contact. They are links because the phone opens a call only from a tap -->
+  <div id="helper" class="helper" hidden><a id="callHelper" class="button"></a><a id="writeHelper" class="button"></a></div>
   <div class="row2">
     <button id="repeat" data-t="repeat"></button>
     <button id="send" data-t="send"></button>
@@ -65,6 +72,10 @@
       <p id="welcomeText" data-t="welcome"></p>
       <button id="welcomeInstall" class="primary" data-t="install" hidden></button>
       <div class="pair"><button id="welcomeGuide" data-t="guideTitle"></button><button id="gotIt" data-t="gotIt"></button></div>
+    </div>
+    <div id="risk" class="card" role="group" aria-labelledby="riskText" hidden>
+      <p id="riskText" data-t="risk"></p>
+      <div class="pair"><button id="riskYes" class="primary" data-t="install"></button><button id="riskNo" data-t="offerNo"></button></div>
     </div>
     <div id="remind" class="card" role="group" aria-labelledby="remindText" hidden>
       <p id="remindText" data-t="remind"></p>
@@ -121,12 +132,11 @@
     <div class="lines">
       <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg><span><span data-t="language"></span><small id="langSmall" hidden></small></span><select id="lang"></select></label>
       <button class="line" data-sub="voice"><svg class="ico" aria-hidden="true"><use href="#i-voice"/></svg><span data-t="voice"></span><span class="value" id="voiceNow"></span></button>
-      <button class="line" data-sub="call"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span data-t="callTitle"></span></button>
+      <button class="line" data-sub="call"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span data-t="callTitle"></span><span class="value" id="helperNow"></span></button>
     </div>
     <div class="lines">
-      <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-text"/></svg><span data-t="textSize"></span><select id="size"><option value="" data-t="sizeNormal"></option><option value="large" data-t="sizeLarge"></option><option value="xlarge" data-t="sizeXlarge"></option></select></label>
+      <button class="line" data-sub="sizes"><svg class="ico" aria-hidden="true"><use href="#i-text"/></svg><span><span data-t="sizes"></span><small data-t="sizesHelp"></small></span><span class="value" id="sizeNow"></span></button>
       <label class="line pick"><svg class="ico" aria-hidden="true"><use href="#i-colors"/></svg><span data-t="colors"></span><select id="theme"><option value="" data-t="themeAuto"></option><option value="light" data-t="themeLight"></option><option value="dark" data-t="themeDark"></option></select></label>
-      <label class="line"><svg class="ico" aria-hidden="true"><use href="#i-simple"/></svg><span><span data-t="simple"></span><small data-t="simpleHelp"></small></span><input type="checkbox" role="switch" id="simple"></label>
       <label class="line"><svg class="ico" aria-hidden="true"><use href="#i-suggest"/></svg><span><span data-t="suggest"></span></span><input type="checkbox" role="switch" id="suggest"></label>
       <label class="line"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span><span data-t="lock"></span><small data-t="lockHelp"></small></span><input type="checkbox" role="switch" id="lock"></label>
     </div>
@@ -135,7 +145,7 @@
       <button class="line" data-sub="privacy"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg><span data-t="privacy"></span></button>
       <button class="line" data-sub="contact"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg><span data-t="contact"></span></button>
     </div>
-    <p class="muted about"><a href="https://github.com/speakstill/speakstill" data-t="about"></a></p>
+    <p class="muted about"><a href="https://github.com/speakstill/speakstill" data-t="about"></a><br><span id="version"></span></p>
   </div>
 
   <div id="subHead" class="subhead" hidden><button id="subBack" data-ta="back"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="subTitle"></h2></div>
@@ -145,6 +155,11 @@
     <p id="installNote" class="muted" data-t="installNote"></p>
   </div></div>
   <div class="sub" id="sub-guide" data-title="guideTitle" hidden><div class="card" id="guide"></div></div>
+  <!-- No card around it: each example is as wide as the real screen, so it has the real size -->
+  <div class="sub" id="sub-sizes" data-title="sizes" hidden>
+    <fieldset class="options"><legend data-t="buttonSize"></legend><div id="cardSizes"></div></fieldset>
+    <fieldset class="options"><legend data-t="textSize"></legend><div id="textSizes"></div></fieldset>
+  </div>
   <div class="sub" id="sub-voice" data-title="voice" hidden><div class="card">
     <label for="source" data-t="whichVoice"></label>
     <select id="source"><option value="device" data-t="deviceVoice"></option><option value="eleven" data-t="extVoiceFull"></option></select>
@@ -182,11 +197,19 @@
       <p class="muted" data-t="prepareHelp"></p>
     </div>
     <p id="status" role="status"></p>
+    <details class="topic"><summary data-t="impactTitle"></summary><p id="impactIntro"></p><ol id="impactSteps"></ol><a class="button" href="https://elevenlabs.io/impact-program" target="_blank" rel="noopener noreferrer" data-t="impactLink"></a></details>
   </div>
   </div>
   <div class="sub" id="sub-call" data-title="callTitle" hidden><div class="card">
     <p data-t="callHelp"></p>
     <p class="muted" data-t="callVolume"></p>
+  </div><div class="card">
+    <h2 data-t="helperTitle"></h2>
+    <label for="helperName" data-t="helperName"></label>
+    <input type="text" id="helperName" autocomplete="off" maxlength="30">
+    <label for="helperPhone" data-t="helperPhone"></label>
+    <input type="tel" id="helperPhone" autocomplete="off" maxlength="24">
+    <p class="muted" data-t="helperNote"></p>
   </div></div>
   <div class="sub" id="sub-backup" data-title="backup" hidden><div class="card">
     <p id="copyWhen"></p>

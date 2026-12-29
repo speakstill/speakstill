@@ -13,6 +13,10 @@
           "value": "default-src 'self'; connect-src 'self' https://api.elevenlabs.io; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         },
         {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
+        },
+        {
           "key": "X-Frame-Options",
           "value": "DENY"
         },

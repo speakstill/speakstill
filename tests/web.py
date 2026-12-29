@@ -179,6 +179,77 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     n.evaluate("broken=true;save('lastCopy',null)"); n.click('#cloudCopy'); n.wait_for_timeout(400); n.click('#keepCopy'); n.wait_for_timeout(200); ok('if the phone refuses, it says what to do and marks nothing', 'could not be sent' in n.inner_text('#copyStatus') and n.evaluate("load('lastCopy',null)===null"))
     text = n.evaluate('shared[0].text()'); f = os.path.join(tmp, 'copy.txt'); open(f, 'w').write(text); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and the .txt can be restored', 'Copy restored' in g.evaluate("$('copyStatus').textContent"))
 
+    # Sizes: every choice shows an example in its real size, and choosing changes the phrases
+    g = new(); g.click('nav [data-tab=settings]'); g.click('[data-sub=sizes]'); real = lambda q: g.evaluate("q=>{const r=document.querySelector(q).getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]}", q)
+    ok('sizes: four choices with examples', g.locator('#cardSizes .option').count() == 4 and g.locator('#cardSizes .sample .phrase').count() == 9 and g.is_checked('#cardSizes input[value=""]'))
+    for v in ('large', 'xlarge'):
+        example = real(f'#cardSizes .option:has(input[value={v}]) .phrase'); g.check(f'#cardSizes input[value={v}]'); g.click('nav [data-tab=phrases]'); g.wait_for_timeout(150); ok('the example has the real size: ' + v, real('#phrases .phrase') == example, [real('#phrases .phrase'), example]); ok('sizes fit ' + v, g.evaluate('document.documentElement.scrollWidth<=innerWidth')); g.click('nav [data-tab=settings]'); ok('the menu tells the size ' + v, g.inner_text('#sizeNow') == {'large': 'Large', 'xlarge': 'Very large'}[v]); g.click('[data-sub=sizes]')
+    g.check('#cardSizes input[value=simple]'); g.check('#textSizes input[value=large]'); ok('simple screen and letters from the same page', g.evaluate("load('simple')===true&&document.documentElement.dataset.size==='large'&&document.activeElement.value==='large'")); g.reload(); g.wait_for_timeout(300); ok('sizes stay', g.is_visible('#simpleView') and g.evaluate("getComputedStyle(document.documentElement).fontSize") == '21px')
+    g.evaluate("save('simple',false);drawPhrases()"); ok('and leaving the simple screen returns to the chosen size', g.evaluate("$('phrases').className") == 'grid xlarge')
+    for code in ('de', 'ru', 'pt'):
+        for w in (320, 390):
+            for size in ('', 'xlarge'):
+                g.set_viewport_size({'width': w, 'height': 780}); g.evaluate(f"lang='{code}';save('lang',lang);save('cards','large');setLook('size','{size}');renderAll();openTab('settings');openSub('sizes')"); ok(f'sizes page fits {code} {w} {size}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&![...document.querySelectorAll('.phrase')].some(e=>e.scrollWidth>e.clientWidth+1)")); g.evaluate("closeSub();openTab('phrases')"); ok(f'large buttons fit {code} {w} {size}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&![...document.querySelectorAll('.phrase')].some(e=>e.scrollWidth>e.clientWidth+1)"))
+
+    # Two fingers do not zoom, but one still scrolls. Without the lock the same two fingers must zoom, or this test would prove nothing.
+    # The second case is Safari, which ignores what the page asks in the viewport
+    LOOSE = "document.querySelector('meta[name=viewport]').content='width=device-width, initial-scale=1'"
+    for name, change, zooms in [('locked', '0', False), ('locked as in Safari', LOOSE, False), ('without the lock', LOOSE + ";document.documentElement.style.touchAction='auto'", True)]:
+        c = browser.new_context(viewport={'width': 390, 'height': 700}, is_mobile=True, has_touch=True, device_scale_factor=2, service_workers='block'); g = c.new_page(); g.goto(URL); g.wait_for_timeout(300); g.evaluate(change); s = c.new_cdp_session(g)
+        for fingers in ([[(190, 600 - i * 20)] for i in range(16)], [[(180 - i * 8, 500), (210 + i * 8, 500)] for i in range(16)]):
+            for i, points in enumerate(fingers): s.send('Input.dispatchTouchEvent', {'type': 'touchMove' if i else 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': n} for n, (x, y) in enumerate(points)]}); g.wait_for_timeout(20)
+            s.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); g.wait_for_timeout(400)
+            if len(fingers[0]) == 1: ok('one finger scrolls: ' + name, g.evaluate('scrollY') > 100)
+        ok('two fingers, zoom ' + name, (g.evaluate('visualViewport.scale') > 1.5) == zooms, g.evaluate('visualViewport.scale'))
+
+    g = new(); number = re.search(r"speakstill-app-(\d+\.\d+\.\d+)'", open(os.path.join(ROOT, 'sw.js'), encoding='utf8').read())
+    g.click('nav [data-tab=settings]'); ok('the settings show the version, the same as in sw.js and in the list of changes', number and g.inner_text('#version') == 'SpeakStill ' + number[1] and f'## {number[1]}' in open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf8').read())
+
+    g = new('ru-RU'); g.evaluate("phrases.find(p=>p.k==='usesApp').text='Я говорю с помощью этого приложения. Дайте мне время напечатать.';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('a correction in Russian arrives in Russian', g.evaluate("phrases.find(p=>p.k==='usesApp').text===I18N.ru.phraseSet.usesApp&&I18N.ru.review===true"))
+
+    # Emergency contact: the buttons appear only while it rings
+    g = new(); g.click('#call'); ok('no contact, no buttons', not g.is_visible('#helper')); g.wait_for_timeout(1100); g.click('#call'); g.click('nav [data-tab=settings]'); g.click('[data-sub=call]'); g.fill('#helperName', 'Ana <b>'); g.fill('#helperPhone', '+55 (15) 99999-0000'); ok('nothing before it rings', not g.is_visible('#helper'))
+    g.click('nav [data-tab=phrases]'); g.click('#call'); ok('call and write while it rings', g.is_visible('#callHelper') and g.get_attribute('#callHelper', 'href') == 'tel:+5515999990000' and g.get_attribute('#writeHelper', 'href').startswith('sms:+5515999990000?body=I%20need%20help') and g.inner_text('#callHelper') == '📞 Call Ana <b>')
+    for w in (320, 390): g.set_viewport_size({'width': w, 'height': 700}); ok(f'emergency buttons fit {w}', g.evaluate('document.documentElement.scrollWidth<=innerWidth') and g.evaluate("$('callHelper').getBoundingClientRect().height>=60"))
+    g.click('nav [data-tab=settings]'); ok('also in the settings', g.is_visible('#callHelper')); g.wait_for_timeout(1100); g.click('#call'); ok('and they leave when it stops', not g.is_visible('#helper'))
+    g.evaluate("save('helper',{name:'',phone:'192'});drawHelper()"); g.click('#call'); ok('emergency numbers: only the call', g.is_visible('#callHelper') and not g.is_visible('#writeHelper') and g.inner_text('#callHelper') == '📞 Call 192')
+    parts = g.evaluate("Promise.all([makeCopy(true),makeCopy(false)]).then(x=>Promise.all(x.map(y=>y[0].text())))"); ok('the contact goes only in the full copy', '"192"' in parts[0] and '192"' not in parts[1])
+    f = os.path.join(tmp, 'helper.json'); open(f, 'w').write(parts[0]); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and comes back with it', g.evaluate("$('helperPhone').value") == '192')
+    n = new(user_agent=IPHONE); n.evaluate("save('helper',{name:'Ana',phone:'15999990000'});drawHelper()"); n.click('#call'); ok('iPhone: the message uses its own form', n.get_attribute('#writeHelper', 'href').startswith('sms:15999990000&body='))
+
+    # What was saved in Safari may be deleted, so whoever has something to lose is told
+    KEEP = "Object.defineProperty(navigator,'storage',{value:{persisted:async()=>false,persist:async()=>{window.asked=(window.asked||0)+1;return window.name==='yes'}}})"
+    n = new(user_agent=IPHONE, script=KEEP); n.click('#gotIt'); ok('iPhone: nothing to lose, no warning', not n.is_visible('#risk') and not n.evaluate('window.asked')); n.evaluate("addPhrase('Mine','talk');welcomed=1"); n.reload(); n.wait_for_timeout(400); ok('iPhone: warns that it may be deleted', n.is_visible('#risk') and n.evaluate('asked') == 1); n.click('#riskYes'); ok('and shows how to install', n.is_visible('#installSteps')); n.reload(); n.wait_for_timeout(400); n.click('#riskNo'); ok('and waits when told so', not n.is_visible('#risk'))
+    n.evaluate("save('riskLater',0);window.name='yes'"); n.reload(); n.wait_for_timeout(400); ok('no warning if the phone agreed to keep it', not n.is_visible('#risk'))
+    n = new(user_agent=IPHONE, script=KEEP + ";Object.defineProperty(navigator,'standalone',{value:true})"); n.evaluate("save('welcomed',true);addPhrase('Mine','talk')"); n.reload(); n.wait_for_timeout(400); ok('no warning in the installed app', not n.is_visible('#risk'))
+
+    g = new('zh-CN'); g.evaluate("phrases.find(p=>p.k==='please').text='麻烦您了';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('the second correction of a phrase also arrives', g.evaluate("phrases.find(p=>p.k==='please').text") == '麻烦了')
+
+    # Copies made to do harm: nothing runs, nothing leaves the page, and the app still opens and speaks
+    X = '<img src=x onerror="window.PWN=1"><script>window.PWN=1</script>'
+    harmful = {
+        'code': {'everything': True, 'phrases': [{'id': X, 'text': X, 'tag': X}], 'tags': [{'id': X, 'name': X, 'emoji': X, 'color': X}], 'recordings': [{'id': X, 'text': X, 'audio': 'data:text/html;base64,PHNjcmlwdD4='}], 'history': {'recent': [X], 'lastText': X, 'draft': X, 'lang': X}, 'settings': {'helper': {'name': X, 'phone': 'javascript:alert(1)'}, 'theme': X, 'size': X, 'lang': X}},
+        'prototype': json.loads('{"phrases":[{"id":"__proto__","text":"p","k":"__proto__","ids":{"__proto__":"x"}}],"tags":[{"id":"__proto__","name":"t"}],"settings":{"__proto__":{"PWN":1},"lang":"__proto__"},"history":{"lang":"__proto__","other":{"__proto__":["x"]}}}'),
+        'wrong types': {'phrases': [None, 1, [], {'text': {}}, {'text': 'ok', 'id': ['a'], 'tag': {}}], 'tags': [None, 1, {'id': 1}], 'recordings': [None, {'text': 'a', 'audio': 7}], 'settings': [1], 'history': 5, 'trashed': {}},
+        'key': {'everything': True, 'phrases': [], 'eleven': {'apiKey': 'sk_' + 'a' * 40, 'source': 'eleven'}, 'settings': {'apiKey': 'sk_' + 'b' * 40, 'source': 'eleven'}},
+        'huge text': {'everything': True, 'phrases': [{'id': 'g', 'text': 'A' * 3000000}, {'id': 'h', 'text': 'fine'}], 'tags': [{'id': 'q', 'name': 'B' * 3000000}], 'trashed': [{'id': 'r', 'text': 'C' * 3000000, 'when': 1}], 'history': {'recent': ['D' * 3000000], 'draft': 'E' * 3000000, 'lastText': 'F' * 3000000}},
+        'too many': {'phrases': [{'id': str(i), 'text': f'f{i}'} for i in range(100000)]},
+        'many': {'phrases': [{'id': str(i), 'text': f'phrase {i}'} for i in range(3000)]}}
+    for name, d in harmful.items():
+        g = new(); outside = []; g.on('request', lambda r: outside.append(r.url) if not r.url.startswith((URL, 'data:', 'blob:')) else None); f = os.path.join(tmp, 'bad.json'); json.dump({'app': 'speakstill', **d}, open(f, 'w')); g.set_input_files('#copyFile', f); g.wait_for_timeout(1200); g.reload(); g.wait_for_timeout(400); g.fill('#text', 'hello')
+        ok('malicious copy: ' + name, not outside and g.evaluate("!window.PWN&&!({}).PWN&&load('apiKey','')===''&&load('source','device')==='device'&&!load('helper',null)&&phrases.length<=3100&&$('text').value==='hello'"), outside)
+    f = os.path.join(tmp, 'contact.json'); json.dump({'app': 'speakstill', 'everything': True, 'phrases': [{'id': 'a', 'text': 'Hi'}], 'settings': {'helper': {'name': 'Ana', 'phone': '+55 15 99999-0000'}}}, open(f, 'w')); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(600); ok('a contact that comes in a copy is shown', 'Emergency contact: Ana, +55 15 99999-0000.' in g.evaluate("$('copyStatus').textContent"))
+
+    # What is there for search engines and AIs, most of which do not run JavaScript: the same for them and for people
+    c = browser.new_context(java_script_enabled=False, viewport={'width': 320, 'height': 700}); g = c.new_page(); g.goto(URL); ok('without JavaScript the page says what the app is', 'free app for people who lost their speech' in g.inner_text('body') and 'app gratuito' in g.inner_text('body'))
+    g = browser.new_context(viewport={'width': 320, 'height': 700}).new_page()
+    for page, code in (('about.html', 'en'), ('sobre.html', 'pt-BR')):
+        g.goto(URL + page); data = json.loads(g.locator('script[type="application/ld+json"]').text_content())['@graph']
+        ok('page ' + page, g.get_attribute('html', 'lang') == code and g.evaluate('document.documentElement.scrollWidth<=innerWidth') and g.locator('h1').count() == 1)
+        ok('robots read only what people read: ' + page, [[x['name'], x['acceptedAnswer']['text']] for x in data[1]['mainEntity']] == g.evaluate("[...document.querySelectorAll('h2')].map(h=>[h.textContent,h.nextElementSibling.textContent])") and g.inner_text('.lead') == data[0]['description'])
+        ok('links of ' + page, all(os.path.exists(os.path.join(ROOT, x)) for x in g.evaluate("[...document.querySelectorAll('[href]')].map(e=>e.getAttribute('href').replace('https://speakstill.vercel.app/','./')).filter(x=>!x.startsWith('http'))")))
+    g = browser.new_context().new_page(); g.goto(URL); g.evaluate('navigator.serviceWorker.ready.then(()=>1)'); g.wait_for_timeout(700); g.reload(); g.goto(URL + 'about.html'); ok('who has the app also opens the pages', g.locator('h2').count() == 9); g.click('.go'); g.wait_for_timeout(300); ok('and goes back to the app', g.is_visible('#speak'))
+
     # The browser must not translate what is already in the person's language
     for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
 
@@ -189,7 +260,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     other = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=site)); threading.Thread(target=other.serve_forever, daemon=True).start()
     g = browser.new_context(locale='en-US', viewport={'width': 360, 'height': 780}).new_page(); g.goto(f'http://localhost:{other.server_port}/'); g.evaluate('navigator.serviceWorker.ready.then(()=>1)'); g.wait_for_timeout(700)
     ok('first visit has no update notice', not g.evaluate('newVersion')); g.reload(); g.wait_for_timeout(500); g.evaluate("addPhrase('Mine','talk')"); g.fill('#text', 'Half written')
-    f = os.path.join(site, 'sw.js'); text = open(f, encoding='utf8').read(); open(f, 'w', encoding='utf8').write(re.sub(r"app-v\d+", 'app-v999', text)); open(os.path.join(site, 'app.js'), 'a', encoding='utf8').write('\nwindow.fresh = true;\n')
+    f = os.path.join(site, 'sw.js'); text = open(f, encoding='utf8').read(); open(f, 'w', encoding='utf8').write(re.sub(r"app-[\d.]+", 'app-999.0.0', text)); open(os.path.join(site, 'app.js'), 'a', encoding='utf8').write('\nwindow.fresh = true;\n')
     g.evaluate("lastCheck=0;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(1500); ok('the notice stays out of the phrases', g.evaluate('newVersion&&!window.fresh') and not g.is_visible('#update'))
     g.click('nav [data-tab=history]'); ok('new version: notice in the history', g.is_visible('#update')); g.click('nav [data-tab=settings]'); ok('and in the settings', g.is_visible('#update')); g.click('[data-sub=backup]'); ok('but not inside a subject', not g.is_visible('#update')); g.click('#subBack')
     g.click('#updateNow'); g.wait_for_timeout(1500); ok('one tap updates and keeps everything', g.evaluate("phrases.some(p=>p.text==='Mine')&&$('text').value==='Half written'&&!newVersion")); other.shutdown(); other.server_close()

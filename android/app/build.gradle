@@ -3,6 +3,8 @@ plugins { id 'com.android.application' }
 def web = layout.buildDirectory.dir('web')
 def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
 def signed = System.getenv('KEYSTORE_FILE')
+/* The same version as the website */
+def appVersion = (new File(rootDir.parentFile, 'sw.js').text =~ /speakstill-app-(\d+\.\d+\.\d+)'/)[0][1]
 
 android {
     namespace 'io.github.speakstill.app'
@@ -12,7 +14,7 @@ android {
         minSdk 26
         targetSdk 36
         versionCode run
-        versionName "1.0.$run"
+        versionName appVersion
     }
     signingConfigs {
         if (signed) release {

@@ -2,6 +2,7 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
+const VERSION = '1.0.0'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
@@ -65,7 +66,9 @@ save('offered', offered);
 save('tags', tags); save('phrases', phrases);
 let trashed = loadList('trashed'), recent = loadList('recent'), filter = load('filter', '');
 /* Each language has its own history: a sentence in Portuguese must not be read by an English voice. `recent` is the one of the language in use */
-const isList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()) : [];
+/* A huge text in a copy, by accident or on purpose, froze the app, and again each time it opened */
+const TEXT_MAX = 20000, PHRASES_MAX = 3000, fits = x => typeof x === 'string' && x.length <= TEXT_MAX;
+const isList = v => Array.isArray(v) ? v.filter(x => fits(x) && x.trim()) : [];
 const pickLangs = o => Object.fromEntries(Object.keys(I18N).map(l => [l, isList(o?.[l])]).filter(([, v]) => v.length));
 let recentOther = pickLangs(load('recentOther', {}));
 /* A ready-made phrase can have one recording in each language. The one in use is under its id, and "ids" keeps those of the other languages */
@@ -131,7 +134,11 @@ async function db(stores, mode, fn) {
   const v = await fn(...[].concat(stores).map(s => tx.objectStore(s))); await end; return v;
 }
 let recordings = new Map(); /* phrase id -> text that the recording says */
-const FIRST_TEXTS = {breath: '我喘不过气', choking: '我噎住了', yes: '是', please: '麻烦你了'};
+const FIRST_TEXTS = {
+  zh: {breath: ['我喘不过气'], choking: ['我噎住了'], yes: ['是'], please: ['麻烦你了', '麻烦您了']},
+  ru: {usesApp: ['Я говорю с помощью этого приложения. Дайте мне время напечатать.']}
+};
+const firstIn = p => p.k && Object.keys(FIRST_TEXTS).find(l => FIRST_TEXTS[l][p.k]?.includes(p.text));
 async function readRecordings() {
   recordings = await db('recordings', 'readonly', store => new Promise((ok, bad) => {
     const m = new Map(), c = store.openCursor();
@@ -163,10 +170,10 @@ async function forgetSpoken(only) {
 }
 const clearStores = (...names) => db(names, 'readwrite', (...stores) => { for (const s of stores) s.clear() });
 async function tidy() {
-  await readRecordings(); drawOffer();
-  /* Ready-made phrases corrected by a native speaker: who has the first text gets the new one, unless there is a recording of it */
-  const corrected = [...phrases, ...trashed].filter(p => p.k && FIRST_TEXTS[p.k] === p.text && !recordings.has(p.id));
-  if (corrected.length) { for (const p of corrected) p.text = I18N.zh.phraseSet[p.k]; save('phrases', phrases); save('trashed', trashed); drawPhrases() }
+  await readRecordings(); askToKeep();
+  /* Ready-made phrases corrected after a review: who has the first text gets the new one, unless there is a recording of it */
+  const corrected = [...phrases, ...trashed].filter(p => firstIn(p) && !recordings.has(p.id));
+  if (corrected.length) { for (const p of corrected) p.text = I18N[firstIn(p)].phraseSet[p.k]; save('phrases', phrases); save('trashed', trashed); drawPhrases() }
   const limit = Date.now() - 30 * 864e5;
   for (const x of trashed.filter(x => x.when < limit)) for (const id of idsOf(x)) await removeRecording(id);
   trashed = trashed.filter(x => x.when >= limit); save('trashed', trashed);
@@ -409,7 +416,17 @@ function alertSound() {
 }
 const siren = window.nativeApp?.siren || new Audio(); siren.loop = true;
 let ringing = null;
-const drawCall = () => { $('call').classList.toggle('on', !!ringing); $('call').textContent = t(ringing ? 'stopCall' : 'call') };
+const drawCall = () => { $('call').classList.toggle('on', !!ringing); $('call').textContent = t(ringing ? 'stopCall' : 'call'); drawHelper() };
+/* The page cannot know if the phone is silent, and no browser lets it call by itself. So the call is one tap away while it rings */
+function drawHelper() {
+  const {name = '', phone = ''} = load('helper', null) || {}, x = name.trim() || phone, was = $('helper').hidden, n = phone.replace(/[^\d+]/g, '');
+  $('helper').hidden = !ringing || !n; $('helperNow').textContent = n ? x : '';
+  $('callHelper').textContent = t('callHelper', {x}); $('callHelper').href = 'tel:' + n;
+  /* Emergency numbers are short, and most do not take messages */
+  $('writeHelper').hidden = n.length < 7; $('writeHelper').textContent = t('writeHelper', {x}); $('writeHelper').href = 'sms:' + n + (isApple ? '&' : '?') + 'body=' + encodeURIComponent(t('helpMessage'));
+  if (was !== $('helper').hidden) fitTop();
+}
+for (const id of ['helperName', 'helperPhone']) $(id).oninput = () => { save('helper', {name: $('helperName').value, phone: $('helperPhone').value}); drawHelper() };
 const mediaKeys = fn => { if ('mediaSession' in navigator) for (const a of ['pause', 'stop']) try { navigator.mediaSession.setActionHandler(a, fn) } catch (e) {} };
 async function keepScreenOn() { try { if (ringing && !document.hidden) ringing.screen = await navigator.wakeLock.request('screen') } catch (e) {} }
 function stopAlert() {
@@ -553,7 +570,7 @@ function drawPhrases() {
     const b = button(n, () => { filter = id; save('filter', id); drawPhrases() }); b.setAttribute('aria-pressed', filter === id); return b;
   }));
   $('phrases').replaceChildren(...inOrder().filter(p => !filter || p.tag === filter).map(phraseButton));
-  const simple = load('simple', false);
+  const simple = load('simple', false); $('phrases').className = 'grid ' + load('cards', '');
   $('filters').parentElement.hidden = $('phrases').hidden = simple; $('simpleView').hidden = !simple; $('top').classList.toggle('simple', simple);
   if (simple) drawSimple();
   drawOffer(); setPhase(now.phase, now.text); fitButtons();
@@ -717,12 +734,15 @@ function drawOffer() {
   const n = newStarters().length, quiet = load('simple', false) || load('lock', false);
   $('welcome').hidden = quiet || load('welcomed', false) || !untouched(); $('welcomeInstall').hidden = $('installBox').hidden;
   $('offer').hidden = quiet || !n || !$('welcome').hidden; $('offerText').textContent = t('offer', {n});
-  $('remind').hidden = quiet || !$('welcome').hidden || !$('offer').hidden || !needsCopy();
+  $('risk').hidden = quiet || !$('welcome').hidden || !$('offer').hidden || !mayVanish();
+  $('remind').hidden = quiet || !$('welcome').hidden || !$('offer').hidden || !$('risk').hidden || !needsCopy();
 }
 const greeted = () => { save('welcomed', true); drawOffer() };
 $('gotIt').onclick = greeted;
 $('welcomeGuide').onclick = () => { greeted(); openTab('settings'); openSub('guide') };
 $('welcomeInstall').onclick = () => { if (!installer) openTab('settings'); $('install').click() };
+$('riskYes').onclick = () => { openTab('settings'); $('install').click() };
+$('riskNo').onclick = () => { save('riskLater', Date.now()); drawOffer() };
 $('remindYes').onclick = () => { openTab('settings'); openSub('backup') };
 $('remindNo').onclick = () => { save('copyLater', Date.now()); drawOffer() };
 $('offerYes').onclick = () => addStarters(newStarters());
@@ -802,7 +822,7 @@ for (const b of all('nav button')) b.onclick = () => b.dataset.tab === 'settings
 let openedSub = '', menuAt = 0;
 function openSub(id) {
   if (openedSub || !$('sub-' + id)) return;
-  menuAt = scrollY; openedSub = id; drawSub(); scrollTo(0, 0); $('subBack').focus({preventScroll: true});
+  menuAt = scrollY; openedSub = id; drawSub(); fitButtons(); scrollTo(0, 0); $('subBack').focus({preventScroll: true});
   /* The back gesture of the phone returns to the menu instead of closing the app */
   if (!window.nativeApp) history.pushState({sub: id}, '');
 }
@@ -811,7 +831,7 @@ function closeSub() {
   (document.querySelector('[data-sub="' + id + '"]') || $('install')).focus({preventScroll: true});
 }
 function drawSub() {
-  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub; drawUpdate();
+  $('menu').hidden = !!openedSub; $('subHead').hidden = !openedSub; drawUpdate(); drawSizes();
   for (const s of all('.sub')) s.hidden = s.id !== 'sub-' + openedSub;
   if (openedSub) $('subTitle').textContent = t($('sub-' + openedSub).dataset.title);
 }
@@ -936,10 +956,34 @@ if (canSpeak) speechSynthesis.onvoiceschanged = drawDeviceVoices;
 $('deviceVoice').onchange = () => save('deviceVoice_' + lang, $('deviceVoice').value);
 const drawRate = () => { $('rateValue').textContent = Number($('rate').value).toLocaleString(document.documentElement.lang, {minimumFractionDigits: 1}) + '×' };
 $('rate').oninput = drawRate; $('rate').onchange = () => save('rate', $('rate').value);
-for (const id of ['size', 'theme']) $(id).onchange = () => {
-  const v = $(id).value, d = document.documentElement.dataset; save(id, v); v ? d[id] = v : delete d[id]; fitField();
-};
-for (const id of ['simple', 'suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
+const setLook = (k, v) => { const d = document.documentElement.dataset; save(k, v); v ? d[k] = v : delete d[k]; fitField() };
+$('theme').onchange = () => setLook('theme', $('theme').value);
+/* Sizes are chosen by looking: each option shows the person's own phrases in the real size. The simple screen is the last step of the buttons */
+const SIZES = [['', 'sizeNormal'], ['large', 'sizeLarge'], ['xlarge', 'sizeXlarge']], TEXT_PX = {'': 18, large: 21, xlarge: 24};
+function sampleOf(p) {
+  const s = make('span', {className: 'phrase'}, make('span', {textContent: iconOf(p)}), make('span', {textContent: p.text}));
+  s.dataset.color = tagOf(p.tag)?.color || ''; return s;
+}
+function drawSizes() {
+  const simple = load('simple', false), cards = load('cards', ''), size = load('size', ''), some = inOrder().slice(0, 4);
+  $('sizeNow').textContent = t(simple ? 'simple' : SIZES.find(x => x[0] === cards)?.[1] || 'sizeNormal');
+  if (openedSub !== 'sizes') { $('cardSizes').replaceChildren(); $('textSizes').replaceChildren(); return }
+  const option = (group, value, on, name, choose, ...more) => {
+    const i = make('input', {type: 'radio', name: group, value, checked: on}); i.onchange = choose;
+    return make('label', {className: 'option'}, make('span', {className: 'name'}, i, name), ...more);
+  };
+  const sample = (kind, n) => { const s = make('div', {className: 'sample ' + kind}, ...some.slice(0, n).map(sampleOf)); s.setAttribute('aria-hidden', 'true'); return s };
+  $('cardSizes').replaceChildren(
+    ...SIZES.map(([v, k]) => option('cards', v, !simple && v === cards, t(k), () => { save('simple', false); save('cards', v); sizeChosen() }, sample('grid ' + v, v === 'xlarge' ? 1 : 2))),
+    option('cards', 'simple', simple, t('simple'), () => { save('simple', true); sizeChosen() }, make('small', {textContent: t('simpleHelp')}), sample('giant', 4)));
+  $('textSizes').replaceChildren(...SIZES.map(([v, k]) => { const name = make('span', {textContent: t(k)}); name.style.fontSize = TEXT_PX[v] + 'px'; return option('size', v, v === size, name, () => { setLook('size', v); sizeChosen() }) }));
+}
+/* Only what is around the choice changes, so the finger and the keyboard stay on it */
+function sizeChosen() {
+  const simple = load('simple', false); $('sizeNow').textContent = t(simple ? 'simple' : SIZES.find(x => x[0] === load('cards', ''))[1]);
+  drawPhrases();
+}
+for (const id of ['suggest', 'lock', 'count']) $(id).onchange = () => { save(id, $(id).checked); drawOffer(); drawLang() };
 /* In alphabetical order, by the name that each language gives itself. The order is the same on every phone: Latin letters, Cyrillic, Chinese */
 const langs = Object.entries(I18N).sort((a, b) => a[1].name.localeCompare(b[1].name, 'en'));
 $('lang').replaceChildren(...langs.map(([c, l]) => new Option(l.name, c)));
@@ -962,6 +1006,8 @@ $('langNow').onclick = () => {
 };
 $('closeLang').onclick = () => $('langDialog').close();
 
+const drawHelperFields = () => { const x = load('helper', null); $('helperName').value = x?.name || ''; $('helperPhone').value = x?.phone || ''; drawHelper() };
+
 /* ---------- Backup ---------- */
 const toDataUrl = b => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => bad(r.error); r.readAsDataURL(b) });
 const SWITCHES = ['simple', 'suggest', 'lock', 'count'], voiceKeys = () => Object.keys(I18N).map(l => 'deviceVoice_' + l);
@@ -971,9 +1017,9 @@ async function makeCopy(everything) {
   await databaseSoon(20000); await readRecordings();
   const kept = [...phrases, ...(everything ? trashed : [])], recs = [], audios = [];
   for (const id of recordings.keys()) if (kept.some(p => idsOf(p).includes(id))) { const r = await getRecording(id); recs.push(JSON.stringify({id, text: r.text, audio: await toDataUrl(r.blob)})) }
-  const data = {app: 'speakstill', version: 2, phrases, tags, settings: setTo(['rate', 'theme', 'size'])};
+  const data = {app: 'speakstill', version: 2, phrases, tags, settings: setTo(['rate', 'theme', 'size', 'cards'])};
   if (everything) {
-    Object.assign(data.settings, setTo(['lang', ...SWITCHES, ...voiceKeys()]));
+    Object.assign(data.settings, setTo(['lang', 'helper', ...SWITCHES, ...voiceKeys()]));
     Object.assign(data, {everything: true, trashed, history: {recent, lang, other: recentOther, lastText, draft: load('draft', '')}});
     if (load('apiKey', '')) {
       data.eleven = setTo(['apiKey', 'source', 'extVoice', 'extVoices', 'voiceLang', 'model', 'paid']);
@@ -993,6 +1039,14 @@ function needsCopy() {
   /* A recording counts more: a voice that is gone cannot be recorded again */
   return ownThings().reduce((n, [x, w]) => n + (seen.has(x) ? 0 : w), 0) >= 5 && now - (last?.when || 0) > 7 * DAY && now - load('copyLater', 0) > 14 * DAY;
 }
+/* Safari deletes what a site saved after 7 days of use of the phone without a visit to it, unless it is installed. Other browsers may delete it
+   when space is short. Asking to keep it costs nothing, but Firefox shows a question, so there it is not asked */
+let safe = false;
+async function askToKeep() {
+  try { if (!untouched() && !/Firefox/.test(navigator.userAgent)) safe = await navigator.storage.persisted() || await navigator.storage.persist() } catch (e) {}
+  drawOffer();
+}
+const mayVanish = () => isApple && !isInstalled() && !safe && ownThings().length > 0 && Date.now() - load('riskLater', 0) > 7 * DAY;
 function markCopy(here, when = Date.now()) { save('lastCopy', {when, here, seen: ownThings().map(x => x[0])}); drawCopy(); drawOffer() }
 function drawCopy() {
   const last = load('lastCopy', null), day = x => new Date(x).setHours(0, 0, 0, 0);
@@ -1068,13 +1122,16 @@ $('copyFile').onchange = async () => {
   const file = $('copyFile').files[0]; if (!file) return;
   let d; $('replace').hidden = $('useKey').hidden = true;
   if (file.size > COPY_MB * 1e6) { $('copyStatus').textContent = t('tooBig', {n: COPY_MB}); return }
-  try { d = JSON.parse(await file.text()); if (d.app === 'minha-voz') d = fromMinhaVoz(d); else if (d.app !== 'speakstill') throw 0; if (!Array.isArray(d.phrases)) throw 0 }
+  try { d = JSON.parse(await file.text()); if (d.app === 'minha-voz') d = fromMinhaVoz(d); else if (d.app !== 'speakstill') throw 0; if (!Array.isArray(d.phrases) || d.phrases.length > PHRASES_MAX) throw 0 }
   catch (e) { $('copyStatus').textContent = t('notCopy'); return }
   try {
+    d.phrases = d.phrases.filter(x => fits(x?.text));
+    d.tags = (Array.isArray(d.tags) ? d.tags : []).filter(x => fits(x?.name)).slice(0, 200).map(x => ({...x, emoji: fits(x.emoji) ? x.emoji : ''}));
+    d.trashed = (Array.isArray(d.trashed) ? d.trashed : []).filter(x => fits(x?.text)).slice(0, PHRASES_MAX);
     const tagHere = new Map(), phraseHere = new Map(), fresh = [], clashes = [], sounds = []; let r = 0, broken = 0;
     /* Everything is read before anything is changed, so a damaged copy does not stop halfway */
     for (const g of Array.isArray(d.recordings) ? d.recordings : []) try {
-      if (typeof g.text !== 'string') throw 0; sounds.push({id: g.id, text: g.text, blob: fromDataUrl(g.audio)}); g.audio = '';
+      if (!fits(g.text)) throw 0; sounds.push({id: g.id, text: g.text, blob: fromDataUrl(g.audio)}); g.audio = '';
     } catch (e) { broken++ }
     const settings = d.settings || {};
     if (I18N[settings.lang] && Object.keys(I18N).includes(settings.lang) && load('lang', null) === null) setLang(settings.lang);
@@ -1106,8 +1163,8 @@ $('copyFile').onchange = async () => {
       const join = (a, b = []) => [...new Set([...a, ...b])].slice(0, HISTORY);
       recent = join(recent, said[lang]); for (const l in said) if (l !== lang) recentOther[l] = join(recentOther[l] || [], said[l]);
       recentOther = pickLangs(recentOther); save('recent', recent); save('recentOther', recentOther);
-      if (!lastText && isText(d.history.lastText)) { lastText = d.history.lastText; save('lastText', lastText) }
-      if (!$('text').value && isText(d.history.draft)) setText(d.history.draft);
+      if (!lastText && fits(d.history.lastText) && isText(d.history.lastText)) { lastText = d.history.lastText; save('lastText', lastText) }
+      if (!$('text').value && fits(d.history.draft) && isText(d.history.draft)) setText(d.history.draft);
     }
     save('tags', tags); save('trashed', trashed); save('phrases', phrases);
     for (const g of sounds) {
@@ -1124,17 +1181,23 @@ $('copyFile').onchange = async () => {
       if (recordings.has(p.id) || !fresh.includes(p)) { clashes.push([p.id, g.text, g.blob]); continue }
       await putRecording(p.id, g.text, g.blob); r++;
     }
-    const valid = (k, v) => k === 'rate' ? v >= .6 && v <= 1.6 : ['theme', 'size'].includes(k) && [...$(k).options].some(o => o.value === v);
-    for (const k of SWITCHES) if (typeof settings[k] === 'boolean' && load(k, null) === null) { save(k, settings[k]); $(k).checked = settings[k] }
+    const valid = (k, v) => k === 'rate' ? v >= .6 && v <= 1.6 : k === 'theme' ? [...$(k).options].some(o => o.value === v) : ['size', 'cards'].includes(k) && SIZES.some(x => x[0] === v);
+    for (const k of SWITCHES) if (typeof settings[k] === 'boolean' && load(k, null) === null) { save(k, settings[k]); if ($(k)) $(k).checked = settings[k] }
+    /* Whoever answers in an emergency must be who the person expects, so a contact that comes in a copy is shown at the end */
+    let helper = '';
+    if (d.everything === true && /^[\d\s()+.-]{3,24}$/.test(settings.helper?.phone) && !load('helper', null)?.phone) {
+      const name = isText(settings.helper.name) ? settings.helper.name.slice(0, 30) : '', phone = settings.helper.phone; save('helper', {name, phone}); drawHelperFields();
+      helper = ' ' + t('helperTitle') + ': ' + [name, phone].filter(Boolean).join(', ') + '.';
+    }
     for (const k of voiceKeys()) if (isText(settings[k]) && load(k, null) === null) save(k, settings[k]);
-    for (const [k, v] of Object.entries(settings)) if (v != null && valid(k, v) && load(k, null) === null) { $(k).value = v; $(k).onchange() }
+    for (const [k, v] of Object.entries(settings)) if (v != null && valid(k, v) && load(k, null) === null) { if (k === 'cards') save(k, v); else if (k === 'size') setLook(k, v); else { $(k).value = v; $(k).onchange() } }
     await readRecordings(); fillTagSelect($('newPhraseTag'), 'talk'); renderAll(); fitTop(); offerKey(d.eleven, d.audios);
     if (clashes.length) {
       $('replace').hidden = false; $('replace').textContent = t('replaceAsk', {n: clashes.length});
       $('replace').onclick = async () => { for (const c of clashes) await putRecording(...c); await readRecordings(); $('replace').hidden = true; $('copyStatus').textContent = t('replaced') };
     }
     if (d.everything) markCopy(false, Math.min(file.lastModified || Date.now(), Date.now()));
-    $('copyStatus').textContent = t('restored', {n: fresh.length, r}) + (broken ? ' ' + t('brokenAudio', {n: broken}) : '');
+    $('copyStatus').textContent = t('restored', {n: fresh.length, r}) + (broken ? ' ' + t('brokenAudio', {n: broken}) : '') + helper;
   } catch (e) { $('copyStatus').textContent = t('restoreFailed') }
 };
 
@@ -1190,6 +1253,7 @@ setInterval(drawStop, 300);
 
 /* ---------- Guide. Names in braces are the texts of the buttons, so the guide never differs from the screen ---------- */
 function drawGuide() {
+  const [intro, ...steps] = t('impactText').split('|'); $('impactIntro').textContent = intro; $('impactSteps').replaceChildren(...steps.map(x => make('li', {textContent: x})));
   $('guide').replaceChildren(...I18N[lang].guide.map(([title, steps]) => {
     const d = make('details', {className: 'topic'}), list = make('ol');
     list.append(...steps.split('|').map(x => make('li', {textContent: x.replace(/\{(\w+)\}/g, (m, k) => t('quoted', {x: t(k)}))})));
@@ -1220,18 +1284,21 @@ window.onNativeBack = () => {
   return false;
 };
 
+/* Safari ignores the request in the page not to zoom, and this event exists only there */
+document.addEventListener('gesturestart', e => e.preventDefault());
+
 /* ---------- Start ---------- */
+$('version').textContent = 'SpeakStill ' + VERSION;
 function renderAll() {
   translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
   fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
   drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); drawCopy(); drawCopyButtons(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }
-for (const [id, d] of [['source', 'device'], ['rate', 1], ['size', ''], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
-$('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('simple').checked = load('simple', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);
-$('text').value = load('draft', '');
+for (const [id, d] of [['source', 'device'], ['rate', 1], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
+$('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);
+$('text').value = load('draft', ''); drawHelperFields();
 renderAll(); openTab('phrases');
 if (newStarters().length && neverEdited()) addStarters(newStarters());
 openDatabase().then(tidy).catch(() => {});
-try { navigator.storage?.persist?.().catch(() => {}) } catch (e) {}
 if (!window.nativeApp && 'serviceWorker' in navigator) watchUpdates();
