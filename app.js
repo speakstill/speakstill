@@ -134,7 +134,11 @@ async function db(stores, mode, fn) {
   const v = await fn(...[].concat(stores).map(s => tx.objectStore(s))); await end; return v;
 }
 let recordings = new Map(); /* phrase id -> text that the recording says */
-const FIRST_TEXTS = {breath: ['我喘不过气'], choking: ['我噎住了'], yes: ['是'], please: ['麻烦你了', '麻烦您了']};
+const FIRST_TEXTS = {
+  zh: {breath: ['我喘不过气'], choking: ['我噎住了'], yes: ['是'], please: ['麻烦你了', '麻烦您了']},
+  ru: {usesApp: ['Я говорю с помощью этого приложения. Дайте мне время напечатать.']}
+};
+const firstIn = p => p.k && Object.keys(FIRST_TEXTS).find(l => FIRST_TEXTS[l][p.k]?.includes(p.text));
 async function readRecordings() {
   recordings = await db('recordings', 'readonly', store => new Promise((ok, bad) => {
     const m = new Map(), c = store.openCursor();
@@ -167,9 +171,9 @@ async function forgetSpoken(only) {
 const clearStores = (...names) => db(names, 'readwrite', (...stores) => { for (const s of stores) s.clear() });
 async function tidy() {
   await readRecordings(); askToKeep();
-  /* Ready-made phrases corrected by a native speaker: who has the first text gets the new one, unless there is a recording of it */
-  const corrected = [...phrases, ...trashed].filter(p => p.k && FIRST_TEXTS[p.k]?.includes(p.text) && !recordings.has(p.id));
-  if (corrected.length) { for (const p of corrected) p.text = I18N.zh.phraseSet[p.k]; save('phrases', phrases); save('trashed', trashed); drawPhrases() }
+  /* Ready-made phrases corrected after a review: who has the first text gets the new one, unless there is a recording of it */
+  const corrected = [...phrases, ...trashed].filter(p => firstIn(p) && !recordings.has(p.id));
+  if (corrected.length) { for (const p of corrected) p.text = I18N[firstIn(p)].phraseSet[p.k]; save('phrases', phrases); save('trashed', trashed); drawPhrases() }
   const limit = Date.now() - 30 * 864e5;
   for (const x of trashed.filter(x => x.when < limit)) for (const id of idsOf(x)) await removeRecording(id);
   trashed = trashed.filter(x => x.when >= limit); save('trashed', trashed);

@@ -13,4 +13,5 @@ Not published yet. The first version with this kind of number. The versions befo
 - How to ask ElevenLabs for a free license, and how to use the phone with the eyes or the head, with the limits on iPhone and on Android.
 - Chinese: a native speaker reviewed the main phrases, and “please” is now 麻烦了.
 - A damaged or malicious copy can no longer freeze the app, and an emergency contact that comes in a copy is shown after restoring.
+- Russian: four clearer texts, suggested by a contributor. A native speaker has not reviewed it yet.
 - The settings show the version, and the website and the Android app have the same number.

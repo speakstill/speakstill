@@ -205,6 +205,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g = new(); number = re.search(r"speakstill-app-(\d+\.\d+\.\d+)'", open(os.path.join(ROOT, 'sw.js'), encoding='utf8').read())
     g.click('nav [data-tab=settings]'); ok('the settings show the version, the same as in sw.js and in the list of changes', number and g.inner_text('#version') == 'SpeakStill ' + number[1] and f'## {number[1]}' in open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf8').read())
 
+    g = new('ru-RU'); g.evaluate("phrases.find(p=>p.k==='usesApp').text='Я говорю с помощью этого приложения. Дайте мне время напечатать.';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('a correction in Russian arrives in Russian', g.evaluate("phrases.find(p=>p.k==='usesApp').text===I18N.ru.phraseSet.usesApp&&I18N.ru.review===true"))
+
     # Emergency contact: the buttons appear only while it rings
     g = new(); g.click('#call'); ok('no contact, no buttons', not g.is_visible('#helper')); g.wait_for_timeout(1100); g.click('#call'); g.click('nav [data-tab=settings]'); g.click('[data-sub=call]'); g.fill('#helperName', 'Ana <b>'); g.fill('#helperPhone', '+55 (15) 99999-0000'); ok('nothing before it rings', not g.is_visible('#helper'))
     g.click('nav [data-tab=phrases]'); g.click('#call'); ok('call and write while it rings', g.is_visible('#callHelper') and g.get_attribute('#callHelper', 'href') == 'tel:+5515999990000' and g.get_attribute('#writeHelper', 'href').startswith('sms:+5515999990000?body=I%20need%20help') and g.inner_text('#callHelper') == '📞 Call Ana <b>')
