@@ -1,5 +1,5 @@
 """Opens the app on an emulator and checks what only the Android app does."""
-import json, subprocess, sys, time, urllib.request, websocket
+import json, re, subprocess, sys, time, urllib.request, websocket
 OUT, PKG = sys.argv[1], 'io.github.speakstill.app.test'
 log = open(OUT + '/test.txt', 'w'); bad = []; info = []
 def sh(c): return subprocess.run(['adb', 'shell', c], capture_output=True, text=True).stdout
@@ -44,6 +44,11 @@ try:
         if v: break
         time.sleep(1)
     ok('phone voices', v, v); say(js("JSON.stringify([...$('deviceVoice').options].map(o=>o.text+' = '+o.value))"))
+    js("save('askedVersion',0);save('newestVersion','0.0.0');nativeApp.askVersion()")
+    for _ in range(15):
+        time.sleep(1); newest = js("load('newestVersion','')")
+        if newest != '0.0.0': break
+    ok('reads the newest version', bool(re.fullmatch(r'\d+\.\d+\.\d+', newest)) and newest != '0.0.0', newest)
     js("speakNow('Good morning')"); ok('speaking', js('now.phase') == 'speaking'); time.sleep(6); ok('ends', js('now.phase') == '', js("now.phase+'|'+document.getElementById('notice').textContent"))
     js("$('text').value='Good morning everyone';$('send').click()"); time.sleep(5)
     ok('phone voice file', js("sendFile && sendFile.size > 20000 && sendFile.type==='audio/wav'"), js("(sendFile?.size)+' '+$('sendStatus').textContent"))

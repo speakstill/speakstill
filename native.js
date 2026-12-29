@@ -53,13 +53,16 @@
       if (!await send(f)) throw new Error('save');
       await new Promise((ok, bad) => { saving = {ok, bad}; A.fileSave(f.type || 'application/octet-stream') });
     }),
-    wipe: () => A.wipeFiles()
+    wipe: () => A.wipeFiles(),
+    onVersion: null,
+    askVersion: () => A.latest()
   };
 
   window.onNative = async (event, id) => {
     if (event === 'voices') return readVoices();
     if (event === 'alarmStopped') return nativeApp.onAlarmStopped?.();
     if (event === 'keyboard') return document.documentElement.classList.toggle('keyboard', !!id);
+    if (event === 'version') return nativeApp.onVersion?.(id);
     if (event === 'saved') return saving?.ok();
     if (event === 'saveFailed') return saving?.bad(new Error('save'));
     const f = files.get(id), u = spoken.get(id); files.delete(id); spoken.delete(id);

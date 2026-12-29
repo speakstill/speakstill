@@ -44,11 +44,11 @@ The site already works as an app. The Android version adds what a site cannot do
 
 **[Download the Android app (APK)](https://github.com/speakstill/speakstill/releases/download/android/speakstill.apk)**
 
-It needs Android 8 or newer. It keeps its own data, so save a backup on the site and restore it in the app. Android warns that it does not come from the store. To update, download it again and install it over the old one: everything stays. See [android/README.md](android/README.md).
+It needs Android 8 or newer. It keeps its own data, so save a backup on the site and restore it in the app. Android warns that it does not come from the store. When there is a new version, the settings tell it: download and install it over the old one, and everything stays. See [android/README.md](android/README.md).
 
 ## Privacy
 
-Phrases, recordings and the ElevenLabs key stay on the device. What people write and say never passes through us. The official site counts how many times it is opened, without cookies, and anyone can turn that off in **Settings**. Only if you connect ElevenLabs, the text to be spoken is sent to them.
+Phrases, recordings and the ElevenLabs key stay on the device. What people write and say never passes through us. The official site counts how many times it is opened, without cookies, and anyone can turn that off in **Settings**. Only if you connect ElevenLabs, the text to be spoken is sent to them. Once a day, the Android app reads the number of the newest version from GitHub.
 
 ## Limits
 
