@@ -2,6 +2,7 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
+const VERSION = '1.0.0'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
@@ -1248,6 +1249,7 @@ window.onNativeBack = () => {
 document.addEventListener('gesturestart', e => e.preventDefault());
 
 /* ---------- Start ---------- */
+$('version').textContent = 'SpeakStill ' + VERSION;
 function renderAll() {
   translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
   fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');

@@ -202,6 +202,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
             if len(fingers[0]) == 1: ok('one finger scrolls: ' + name, g.evaluate('scrollY') > 100)
         ok('two fingers, zoom ' + name, (g.evaluate('visualViewport.scale') > 1.5) == zooms, g.evaluate('visualViewport.scale'))
 
+    g = new(); number = re.search(r"speakstill-app-(\d+\.\d+\.\d+)'", open(os.path.join(ROOT, 'sw.js'), encoding='utf8').read())
+    g.click('nav [data-tab=settings]'); ok('the settings show the version, the same as in sw.js and in the list of changes', number and g.inner_text('#version') == 'SpeakStill ' + number[1] and f'## {number[1]}' in open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf8').read())
+
     # The browser must not translate what is already in the person's language
     for loc, allowed in [('pt-BR', False), ('en-US', False), ('id-ID', False), ('hi-IN', True)]: g = new(loc); ok('translation by the browser: ' + loc, g.evaluate("[document.documentElement.translate,!document.documentElement.classList.contains('notranslate'),!document.querySelector('meta[name=google]')].join()") == ','.join([str(allowed).lower()] * 3))
 
@@ -212,7 +215,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     other = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=site)); threading.Thread(target=other.serve_forever, daemon=True).start()
     g = browser.new_context(locale='en-US', viewport={'width': 360, 'height': 780}).new_page(); g.goto(f'http://localhost:{other.server_port}/'); g.evaluate('navigator.serviceWorker.ready.then(()=>1)'); g.wait_for_timeout(700)
     ok('first visit has no update notice', not g.evaluate('newVersion')); g.reload(); g.wait_for_timeout(500); g.evaluate("addPhrase('Mine','talk')"); g.fill('#text', 'Half written')
-    f = os.path.join(site, 'sw.js'); text = open(f, encoding='utf8').read(); open(f, 'w', encoding='utf8').write(re.sub(r"app-v\d+", 'app-v999', text)); open(os.path.join(site, 'app.js'), 'a', encoding='utf8').write('\nwindow.fresh = true;\n')
+    f = os.path.join(site, 'sw.js'); text = open(f, encoding='utf8').read(); open(f, 'w', encoding='utf8').write(re.sub(r"app-[\d.]+", 'app-999.0.0', text)); open(os.path.join(site, 'app.js'), 'a', encoding='utf8').write('\nwindow.fresh = true;\n')
     g.evaluate("lastCheck=0;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(1500); ok('the notice stays out of the phrases', g.evaluate('newVersion&&!window.fresh') and not g.is_visible('#update'))
     g.click('nav [data-tab=history]'); ok('new version: notice in the history', g.is_visible('#update')); g.click('nav [data-tab=settings]'); ok('and in the settings', g.is_visible('#update')); g.click('[data-sub=backup]'); ok('but not inside a subject', not g.is_visible('#update')); g.click('#subBack')
     g.click('#updateNow'); g.wait_for_timeout(1500); ok('one tap updates and keeps everything', g.evaluate("phrases.some(p=>p.text==='Mine')&&$('text').value==='Half written'&&!newVersion")); other.shutdown(); other.server_close()
