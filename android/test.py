@@ -43,7 +43,7 @@ try:
         v = js('speechSynthesis.getVoices().length')
         if v: break
         time.sleep(1)
-    ok('phone voices', v, v); say(js("JSON.stringify(deviceVoices().slice(0,3))"))
+    ok('phone voices', v, v); say(js("JSON.stringify([...$('deviceVoice').options].map(o=>o.text+' = '+o.value))"))
     js("speakNow('Good morning')"); ok('speaking', js('now.phase') == 'speaking'); time.sleep(6); ok('ends', js('now.phase') == '', js("now.phase+'|'+document.getElementById('notice').textContent"))
     js("$('text').value='Good morning everyone';$('send').click()"); time.sleep(5)
     ok('phone voice file', js("sendFile && sendFile.size > 20000 && sendFile.type==='audio/wav'"), js("(sendFile?.size)+' '+$('sendStatus').textContent"))
@@ -66,6 +66,10 @@ try:
     sh('input keyevent SLEEP'); time.sleep(8); ok('rings with screen off', alarm()); sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(1)
     sh('input keyevent HOME'); time.sleep(3); ok('rings in background', alarm()); sh('cmd statusbar expand-notifications'); time.sleep(2); shot('5-notification'); sh('cmd statusbar collapse')
     front(); time.sleep(1); js("$('call').click()"); time.sleep(2); ok('alarm stops', not alarm() and not js('SpeakStillAndroid.ringing()')); vol = sh('cmd media_session volume --stream 4 --get'); ok('volume comes back', vol.strip()[-30:] == before.strip()[-30:], vol.strip()[-60:])
+    # A real call of the emulator. The alarm is quiet while it lasts and comes back after it
+    js("$('call').click()"); time.sleep(2); ok('rings before the phone call', alarm()); subprocess.run(['adb', 'emu', 'gsm', 'call', '5551234'], check=True); time.sleep(5); ok('rings while the other phone calls', alarm())
+    subprocess.run(['adb', 'emu', 'gsm', 'accept', '5551234'], check=True); sh('input keyevent CALL'); time.sleep(5); mode = sh("dumpsys audio | grep -iE 'mode ?[=:]|MODE_' | head -5"); ok('quiet during the phone call', not alarm() and js('SpeakStillAndroid.ringing()'), mode); shot('4-phone-call')
+    subprocess.run(['adb', 'emu', 'gsm', 'cancel', '5551234'], check=True); time.sleep(5); ok('rings after the phone call', alarm()); front(); js("$('call').click()"); time.sleep(2); ok('stops after the phone call', not alarm())
     js("$('call').click()"); time.sleep(2); sh(f'am startservice -n {PKG}/io.github.speakstill.app.AlarmService -a stop'); subprocess.run(['adb', 'root'], capture_output=True); time.sleep(4); sh(f'am startservice -n {PKG}/io.github.speakstill.app.AlarmService -a stop'); time.sleep(2)
     ws = connect(); ok('stop from notification', js('ringing === null') and not alarm(), js("$('call').textContent"))
     js("openTab('settings')"); time.sleep(1); shot('6-settings'); sh('input keyevent BACK'); time.sleep(1); ok('back button', js("!$('tab-phrases').hidden"))

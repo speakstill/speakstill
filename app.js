@@ -2,7 +2,7 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.0'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
+const VERSION = '1.0.1'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
@@ -267,16 +267,44 @@ function deviceVoices() {
   const best = speechLang().toLowerCase();
   return speechSynthesis.getVoices().filter(v => re.test(code(v))).sort((a, b) => oddVoice(a) - oddVoice(b) || (code(b).toLowerCase() === best) - (code(a).toLowerCase() === best));
 }
-function speakWithDevice(text, mine, wasBusy) {
+/* Google's voices on Android have only a code, and the phone does not say who speaks.
+   This list comes from Readium Speech (https://github.com/readium/speech, BSD-3-Clause) */
+const WOMEN = 'dfc ruc rue idc idd frc fra vlf caa cac tpc iob iog tpf sfg gba gbc gbg aua auc ena enc jfb sfs afs pte dea nfh eee eea eec esc sfb'.split(' ');
+const MEN = 'rud ruf ide dfz frd frb cab cad iom iol tpd rjs gbb gbd aub aud end ene jmn pmj ptd deb deg eed eef esd esf'.split(' ');
+const voiceCode = v => /^[a-z]{2,3}-[a-z]{2}-x-([a-z]{3})-/i.exec(v.voiceURI)?.[1].toLowerCase();
+/* The same person can be there twice, on the phone and through the internet, so both have the same number */
+function voiceTitles(list) {
+  const seen = {};
+  return list.map(v => {
+    const c = voiceCode(v), place = v.lang.split(/[-_]/)[1]; let name = v.name;
+    if (c || /-language$/i.test(v.voiceURI)) {
+      const kind = WOMEN.includes(c) ? 'female' : MEN.includes(c) ? 'male' : 'voice', all = seen[kind + place] = seen[kind + place] || [];
+      if (c && !all.includes(c)) all.push(c);
+      name = c ? t(kind) + ' ' + (all.indexOf(c) + 1) : t('deviceDefault');
+      if (place) try { name += ' – ' + new Intl.DisplayNames([document.documentElement.lang], {type: 'region'}).of(place.toUpperCase()) } catch (e) {}
+    } else if (!window.nativeApp) return name;
+    return name + (v.localService === false ? ` (${t('online')})` : '');
+  });
+}
+/* Some voices need the internet. Without it, the same voice speaks from the phone, or the first one that is there */
+function offlineVoice(voice) {
+  const list = deviceVoices().filter(v => v.localService !== false); return list.find(v => voiceCode(v) && voiceCode(v) === voiceCode(voice)) || list[0];
+}
+function speakWithDevice(text, mine, wasBusy, instead) {
   if (!canSpeak) { notify(t('noSpeech')); setPhase(''); return }
-  const voice = speechSynthesis.getVoices().find(v => v.voiceURI === $('deviceVoice').value);
+  const voice = instead || speechSynthesis.getVoices().find(v => v.voiceURI === $('deviceVoice').value); let gaveUp = false;
   const start = () => {
     if (mine !== turn) return;
     utterances = pieces(text).map((p, i, list) => {
       const u = new SpeechSynthesisUtterance(p);
       if (voice) u.voice = voice; u.lang = voice ? voice.lang : speechLang(); u.rate = Number($('rate').value);
       if (i === list.length - 1) u.onend = () => { if (mine === turn) setPhase('') };
-      u.onerror = e => { if (mine !== turn || ['canceled', 'interrupted'].includes(e.error)) return; setPhase(''); notify(t('voiceFailed')) };
+      u.onerror = e => {
+        if (gaveUp || mine !== turn || ['canceled', 'interrupted'].includes(e.error)) return; gaveUp = true;
+        const other = !instead && voice?.localService === false && offlineVoice(voice);
+        if (other) { speechSynthesis.cancel(); return speakWithDevice(text, mine, true, other) }
+        setPhase(''); notify(t('voiceFailed'));
+      };
       return u;
     });
     setPhase('speaking', text); utterances.forEach(u => speechSynthesis.speak(u));
@@ -441,14 +469,24 @@ $('call').onclick = async () => {
   siren.volume = 1; siren.currentTime = 0;
   const buzz = () => navigator.vibrate?.([600, 200, 600, 200, 600]);
   /* If a phone call or another app silences it, it comes back */
-  ringing = {since: Date.now(), screen: null, timer: setInterval(() => { buzz(); if (siren.paused) siren.play().catch(() => {}) }, 2500)};
+  ringing = {since: Date.now(), called: 0, quiet: false, screen: null, timer: setInterval(() => { if (ringing.quiet) return; buzz(); if (siren.paused) siren.play().catch(() => {}) }, 2500)};
   drawCall(); mediaKeys(stopAlert); buzz(); keepScreenOn();
   try { await siren.play() } catch (e) { if (ringing && e.name !== 'AbortError') notify(t('callBlocked')) }
 };
 document.addEventListener('visibilitychange', keepScreenOn);
+/* Who answers the call must be able to hear, so the siren is quiet during it and comes back with the person, who may still need help.
+   The page only knows that the phone took the screen right after the tap. The Android app sees the real call, in AlarmService */
+if (!window.nativeApp) {
+  $('callHelper').addEventListener('click', () => { if (ringing) ringing.called = Date.now() });
+  document.addEventListener('visibilitychange', () => {
+    if (!ringing) return;
+    if (document.hidden && Date.now() - ringing.called < 15000) { ringing.quiet = true; siren.pause(); navigator.vibrate?.(0) }
+    else if (!document.hidden && ringing.quiet) { ringing.quiet = false; ringing.called = 0; siren.play().catch(() => {}) }
+  });
+}
 if (window.nativeApp) {
   nativeApp.onAlarmStopped = stopAlert;
-  if (siren.ringing()) ringing = {since: 0, screen: null, timer: 0}; /* the app was closed and opened again while it rang */
+  if (siren.ringing()) ringing = {since: 0, called: 0, quiet: false, screen: null, timer: 0}; /* the app was closed and opened again while it rang */
 }
 
 /* ---------- Full screen ---------- */
@@ -948,11 +986,13 @@ $('prepare').onclick = async () => {
 
 /* ---------- Settings: phone voice, screen and language ---------- */
 function drawDeviceVoices() {
-  const list = canSpeak ? deviceVoices() : [], chosen = load('deviceVoice_' + lang, '');
-  $('deviceVoice').replaceChildren(...(list.length ? list.map(v => new Option(v.name, v.voiceURI)) : [new Option(t('deviceDefault'), '')]));
+  const list = canSpeak ? deviceVoices() : [], names = voiceTitles(list), chosen = load('deviceVoice_' + lang, '');
+  $('deviceVoice').replaceChildren(...(list.length ? list.map((v, i) => new Option(names[i], v.voiceURI)) : [new Option(t('deviceDefault'), '')]));
   if (list.some(v => v.voiceURI === chosen)) $('deviceVoice').value = chosen;
 }
 if (canSpeak) speechSynthesis.onvoiceschanged = drawDeviceVoices;
+/* Browsers on Android choose the voice only by language and country, so the site cannot offer the others. The app can */
+for (const x of document.querySelectorAll('.androidApp')) x.hidden = !isAndroid || !!window.nativeApp;
 $('deviceVoice').onchange = () => save('deviceVoice_' + lang, $('deviceVoice').value);
 const drawRate = () => { $('rateValue').textContent = Number($('rate').value).toLocaleString(document.documentElement.lang, {minimumFractionDigits: 1}) + '×' };
 $('rate').oninput = drawRate; $('rate').onchange = () => save('rate', $('rate').value);
@@ -987,11 +1027,12 @@ for (const id of ['suggest', 'lock', 'count']) $(id).onchange = () => { save(id,
 /* In alphabetical order, by the name that each language gives itself. The order is the same on every phone: Latin letters, Cyrillic, Chinese */
 const langs = Object.entries(I18N).sort((a, b) => a[1].name.localeCompare(b[1].name, 'en'));
 $('lang').replaceChildren(...langs.map(([c, l]) => new Option(l.name, c)));
-$('lang').onchange = () => { save('langSeen', true); setLang($('lang').value) };
+$('lang').onchange = () => { langChosen(); setLang($('lang').value) };
 /* A quick way to change the language, for who cannot read "Settings". No flags: they are of countries, not of languages.
-   On the first visit it is at the top. It moves only when the app opens, never under a finger */
+   On the first visit it is at the top. After the choice it goes to the end */
 const langFirst = !load('langSeen', false) && !load('lang', '') && !load('recent', []).length;
 if (langFirst) $('view').prepend($('langRow'));
+const langChosen = () => { save('langSeen', true); if ($('view').lastElementChild !== $('langRow')) $('view').append($('langRow')) };
 function drawLang() {
   $('langNow').textContent = '🌐 ' + I18N[lang].name; $('langNow').setAttribute('aria-label', t('language') + ': ' + I18N[lang].name);
   $('langRow').hidden = load('lock', false);
@@ -1000,7 +1041,7 @@ function drawLang() {
 }
 $('langNow').onclick = () => {
   $('langList').replaceChildren(...langs.map(([c, l]) => {
-    const b = button(l.name, () => { $('langDialog').close(); save('langSeen', true); if (c !== lang) setLang(c) }); b.lang = c === 'zh' ? 'zh-Hans' : c; b.setAttribute('aria-pressed', c === lang); return b;
+    const b = button(l.name, () => { $('langDialog').close(); langChosen(); if (c !== lang) setLang(c) }); b.lang = c === 'zh' ? 'zh-Hans' : c; b.setAttribute('aria-pressed', c === lang); return b;
   }));
   $('langDialog').showModal();
 };
