@@ -10,5 +10,5 @@ Not published yet. The first version with this kind of number. The versions befo
 - Two fingers no longer zoom the page by accident.
 - Emergency contact: while the alert rings, large buttons call or write to the person saved.
 - On iPhone, a warning when what was saved may be deleted because the app is not installed.
-- How to ask ElevenLabs for a free license, and how to use the phone with the eyes or the head.
+- How to ask ElevenLabs for a free license, and how to use the phone with the eyes or the head, with the limits on iPhone and on Android.
 - The settings show the version, and the website and the Android app have the same number.
