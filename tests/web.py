@@ -230,7 +230,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g = new(); number = re.search(r"speakstill-app-(\d+\.\d+\.\d+)'", open(os.path.join(ROOT, 'sw.js'), encoding='utf8').read())
     g.click('nav [data-tab=settings]'); ok('the settings show the version, the same as in sw.js and in the list of changes', number and g.inner_text('#version') == 'SpeakStill ' + number[1] and f'## {number[1]}' in open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf8').read())
 
-    g = new('ru-RU'); g.evaluate("phrases.find(p=>p.k==='usesApp').text='Я говорю с помощью этого приложения. Дайте мне время напечатать.';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('a correction in Russian arrives in Russian', g.evaluate("phrases.find(p=>p.k==='usesApp').text===I18N.ru.phraseSet.usesApp&&I18N.ru.review===true"))
+    g = new('ru-RU'); g.evaluate("phrases.find(p=>p.k==='choking').text='Я задыхаюсь';phrases.find(p=>p.k==='usesApp').text='Я говорю с помощью этого приложения. Дайте мне время напечатать.';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('a correction in Russian arrives in Russian', g.evaluate("phrases.find(p=>p.k==='choking').text===I18N.ru.phraseSet.choking&&phrases.find(p=>p.k==='usesApp').text===I18N.ru.phraseSet.usesApp&&I18N.ru.review===true"))
 
     # Emergency contact: the buttons appear only while it rings
     g = new(); g.click('#call'); ok('no contact, no buttons', not g.is_visible('#helper')); g.wait_for_timeout(1100); g.click('#call'); g.click('nav [data-tab=settings]'); g.click('[data-sub=call]'); g.fill('#helperName', 'Ana <b>'); g.fill('#helperPhone', '+55 (15) 99999-0000'); ok('nothing before it rings', not g.is_visible('#helper'))
@@ -244,7 +244,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g.click('#callHelper'); g.evaluate('ringing.called-=60000;hide(true)'); g.wait_for_timeout(200); ok('a call given up does not silence it later', not g.evaluate('siren.paused')); g.evaluate('hide(false)')
     g.click('nav [data-tab=settings]'); ok('also in the settings', g.is_visible('#callHelper')); g.wait_for_timeout(1100); g.click('#call'); ok('and they leave when it stops', not g.is_visible('#helper'))
     g.evaluate("save('helper',{name:'',phone:'192'});drawHelper()"); g.click('#call'); ok('emergency numbers: only the call', g.is_visible('#callHelper') and not g.is_visible('#writeHelper') and g.inner_text('#callHelper') == '📞 Call 192')
-    parts = g.evaluate("Promise.all([makeCopy(true),makeCopy(false)]).then(x=>Promise.all(x.map(y=>y[0].text())))"); ok('the contact goes only in the full copy', '"192"' in parts[0] and '192"' not in parts[1])
+    parts = g.evaluate("Promise.all([makeCopy(true),makeCopy(false)]).then(x=>Promise.all(x.map(y=>y[0].text())))"); ok('the contact goes only in the full copy', '"phone":"192"' in parts[0] and '"helper"' not in parts[1] and '"phone"' not in parts[1])
     f = os.path.join(tmp, 'helper.json'); open(f, 'w').write(parts[0]); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and comes back with it', g.evaluate("$('helperPhone').value") == '192')
     n = new(user_agent=IPHONE); n.evaluate("save('helper',{name:'Ana',phone:'15999990000'});drawHelper()"); n.click('#call'); ok('iPhone: the message uses its own form', n.get_attribute('#writeHelper', 'href').startswith('sms:15999990000&body='))
 
