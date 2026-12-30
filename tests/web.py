@@ -232,6 +232,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
 
     g = new('ru-RU'); g.evaluate("phrases.find(p=>p.k==='choking').text='Я задыхаюсь';phrases.find(p=>p.k==='usesApp').text='Я говорю с помощью этого приложения. Дайте мне время напечатать.';save('phrases',phrases)"); g.reload(); g.wait_for_timeout(500); ok('a correction in Russian arrives in Russian', g.evaluate("phrases.find(p=>p.k==='choking').text===I18N.ru.phraseSet.choking&&phrases.find(p=>p.k==='usesApp').text===I18N.ru.phraseSet.usesApp&&I18N.ru.review===true"))
 
+    # Indonesian was reviewed: the phrases arrive for who already had the old ones, never over a text of the person
+    OLD = {'please': 'Tolong, ya', 'suction': 'Tolong sedot lendir saya', 'again': 'Bisa diulang?', 'usesApp': 'Saya berbicara dengan aplikasi ini. Beri saya waktu untuk mengetik.'}
+    g = new('id-ID')
+    g.evaluate("o=>{for(const p of phrases)if(o[p.k])p.text=o[p.k];phrases.find(p=>p.k==='thirsty').text='Air, tolong';save('phrases',phrases)}", OLD); g.reload(); g.wait_for_timeout(500)
+    ok('corrections in Indonesian arrive', g.evaluate("k=>k.every(x=>phrases.find(p=>p.k===x).text===I18N.id.phraseSet[x])&&phrases.find(p=>p.k==='thirsty').text==='Air, tolong'", list(OLD))); ok('no notice in Indonesian', g.evaluate("$('langNote').hidden"))
+
     # Emergency contact: the buttons appear only while it rings
     g = new(); g.click('#call'); ok('no contact, no buttons', not g.is_visible('#helper')); g.wait_for_timeout(1100); g.click('#call'); g.click('nav [data-tab=settings]'); g.click('[data-sub=call]'); g.fill('#helperName', 'Ana <b>'); g.fill('#helperPhone', '+55 (15) 99999-0000'); ok('nothing before it rings', not g.is_visible('#helper'))
     g.click('nav [data-tab=phrases]'); g.click('#call'); ok('call and write while it rings', g.is_visible('#callHelper') and g.get_attribute('#callHelper', 'href') == 'tel:+5515999990000' and g.get_attribute('#writeHelper', 'href').startswith('sms:+5515999990000?body=I%20need%20help') and g.inner_text('#callHelper') == '📞 Call Ana <b>')
