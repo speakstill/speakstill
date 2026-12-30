@@ -244,7 +244,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g.click('#callHelper'); g.evaluate('ringing.called-=60000;hide(true)'); g.wait_for_timeout(200); ok('a call given up does not silence it later', not g.evaluate('siren.paused')); g.evaluate('hide(false)')
     g.click('nav [data-tab=settings]'); ok('also in the settings', g.is_visible('#callHelper')); g.wait_for_timeout(1100); g.click('#call'); ok('and they leave when it stops', not g.is_visible('#helper'))
     g.evaluate("save('helper',{name:'',phone:'192'});drawHelper()"); g.click('#call'); ok('emergency numbers: only the call', g.is_visible('#callHelper') and not g.is_visible('#writeHelper') and g.inner_text('#callHelper') == '📞 Call 192')
-    parts = g.evaluate("Promise.all([makeCopy(true),makeCopy(false)]).then(x=>Promise.all(x.map(y=>y[0].text())))"); ok('the contact goes only in the full copy', '"192"' in parts[0] and '192"' not in parts[1])
+    parts = g.evaluate("Promise.all([makeCopy(true),makeCopy(false)]).then(x=>Promise.all(x.map(y=>y[0].text())))"); ok('the contact goes only in the full copy', '"phone":"192"' in parts[0] and '"helper"' not in parts[1] and '"phone"' not in parts[1])
     f = os.path.join(tmp, 'helper.json'); open(f, 'w').write(parts[0]); g = new(); g.set_input_files('#copyFile', f); g.wait_for_timeout(700); ok('and comes back with it', g.evaluate("$('helperPhone').value") == '192')
     n = new(user_agent=IPHONE); n.evaluate("save('helper',{name:'Ana',phone:'15999990000'});drawHelper()"); n.click('#call'); ok('iPhone: the message uses its own form', n.get_attribute('#writeHelper', 'href').startswith('sms:15999990000&body='))
 
