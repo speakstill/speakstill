@@ -2,6 +2,10 @@
 
 The version is at the end of the settings. A fix raises the last number, something new raises the middle one, and a new way of using the app raises the first.
 
+## 1.0.4
+
+- Indonesian: reviewed by a native speaker. Four phrases and some buttons are clearer, and the notice about a translation without review is gone.
+
 ## 1.0.3
 
 - Russian: “I'm choking” now asks for help and is not taken for “I can't breathe well”. It works for food, water or saliva. Suggested by a contributor who speaks Russian.

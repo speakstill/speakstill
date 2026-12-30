@@ -2,7 +2,7 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.3'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
+const VERSION = '1.0.4'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
@@ -136,7 +136,8 @@ async function db(stores, mode, fn) {
 let recordings = new Map(); /* phrase id -> text that the recording says */
 const FIRST_TEXTS = {
   zh: {breath: ['我喘不过气'], choking: ['我噎住了'], yes: ['是'], please: ['麻烦你了', '麻烦您了']},
-  ru: {usesApp: ['Я говорю с помощью этого приложения. Дайте мне время напечатать.'], choking: ['Я задыхаюсь']}
+  ru: {usesApp: ['Я говорю с помощью этого приложения. Дайте мне время напечатать.'], choking: ['Я задыхаюсь']},
+  id: {please: ['Tolong, ya'], suction: ['Tolong sedot lendir saya'], again: ['Bisa diulang?'], usesApp: ['Saya berbicara dengan aplikasi ini. Beri saya waktu untuk mengetik.']}
 };
 const firstIn = p => p.k && Object.keys(FIRST_TEXTS).find(l => FIRST_TEXTS[l][p.k]?.includes(p.text));
 async function readRecordings() {
