@@ -2,6 +2,10 @@
 
 The version is at the end of the settings. A fix raises the last number, something new raises the middle one, and a new way of using the app raises the first.
 
+## 1.0.5
+
+- With the site open in two tabs, saving a phrase in one of them erased the phrase saved in the other. Now each tab follows the changes of the other, in phrases, tags, history and language.
+
 ## 1.0.4
 
 - Indonesian: reviewed by a native speaker. Four phrases and some buttons are clearer, and the notice about a translation without review is gone.
