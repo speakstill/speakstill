@@ -238,6 +238,25 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     g.evaluate("o=>{for(const p of phrases)if(o[p.k])p.text=o[p.k];phrases.find(p=>p.k==='thirsty').text='Air, tolong';save('phrases',phrases)}", OLD); g.reload(); g.wait_for_timeout(500)
     ok('corrections in Indonesian arrive', g.evaluate("k=>k.every(x=>phrases.find(p=>p.k===x).text===I18N.id.phraseSet[x])&&phrases.find(p=>p.k==='thirsty').text==='Air, tolong'", list(OLD))); ok('no notice in Indonesian', g.evaluate("$('langNote').hidden"))
 
+    # Two tabs: what one saves must not disappear when the other one saves (#35)
+    A = new('pt-BR'); B = A.context.new_page(); B.on('pageerror', lambda e: errors.append(str(e))); B.goto(URL); B.wait_for_timeout(400)
+    add = "x=>{$('newPhrase').value=x;$('add').click()}"; has = "l=>l.every(x=>phrases.some(p=>p.text===x))"; stored = "l=>l.every(x=>load('phrases',[]).some(p=>p.text===x))"
+    for g in (A, B): g.click('#edit')
+    first = B.evaluate("phrases[0].id"); B.evaluate("id=>{const d=$('p-'+id).closest('details');d.open=true;$('p-'+id).focus()}", first); B.wait_for_timeout(100)
+    A.evaluate(add, 'Da aba A'); B.wait_for_timeout(300); ok('two tabs: the other one sees the new phrase', B.evaluate(has, ['Da aba A'])); ok('two tabs: who is typing keeps the place', B.evaluate("document.activeElement.id") == 'p-' + first)
+    B.evaluate(add, 'Da aba B'); A.wait_for_timeout(300); ok('two tabs: both phrases stay', A.evaluate(stored, ['Da aba A', 'Da aba B']) and A.evaluate(has, ['Da aba A', 'Da aba B']))
+    A.evaluate("phrases.find(p=>p.text==='Da aba B').text='Mudada em A';savePhrases();remember('Dita em A')"); B.wait_for_timeout(300); B.evaluate("remember('Dita em B')"); A.wait_for_timeout(300)
+    ok('two tabs: changes and history too', B.evaluate(has, ['Mudada em A']) and A.evaluate("['Dita em A','Dita em B'].every(x=>load('recent',[]).includes(x)&&recent.includes(x))"))
+    A.evaluate("setLang('es')"); B.wait_for_timeout(300); ok('two tabs: the language', B.evaluate("lang==='es'&&phrases.some(p=>p.text===I18N.es.phraseSet.help)&&phrases.some(p=>p.text==='Mudada em A')"))
+    # A tab that the phone had frozen gets no message. It looks again when it comes back, before any change
+    B.evaluate("window.addEventListener('storage',e=>e.stopImmediatePropagation(),true)"); frozen = A.context.new_page(); frozen.add_init_script("window.addEventListener('storage',e=>e.stopImmediatePropagation(),true)"); frozen.goto(URL); frozen.wait_for_timeout(400)
+    A.evaluate(add, 'Com a outra parada'); frozen.wait_for_timeout(200); ok('frozen tab: did not know', not frozen.evaluate(has, ['Com a outra parada'])); frozen.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); ok('frozen tab: looks when it comes back', frozen.evaluate(has, ['Com a outra parada']))
+    # When the phone refuses to save, what is only in the memory is not thrown away
+    frozen.evaluate("Storage.prototype.setItem=()=>{throw new Error('full')};0"); frozen.evaluate(add, 'So na memoria'); frozen.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); ok('what could not be saved stays on the screen', frozen.evaluate(has, ['So na memoria'])); frozen.close()
+    # What was erased must not come back from another tab
+    B.close(); B = A.context.new_page(); B.goto(URL); B.wait_for_timeout(400); A.evaluate("for(const k of Object.keys(localStorage))if(k.startsWith('ss_'))localStorage.removeItem(k);location.reload()"); B.wait_for_timeout(1200)
+    ok('two tabs: erased in both', B.evaluate("!phrases.some(p=>['Da aba A','Mudada em A'].includes(p.text))&&!recent.length&&phrases.length>20") and B.evaluate("!/Da aba A|Mudada em A|Dita em/.test(JSON.stringify(localStorage))"))
+
     # Emergency contact: the buttons appear only while it rings
     g = new(); g.click('#call'); ok('no contact, no buttons', not g.is_visible('#helper')); g.wait_for_timeout(1100); g.click('#call'); g.click('nav [data-tab=settings]'); g.click('[data-sub=call]'); g.fill('#helperName', 'Ana <b>'); g.fill('#helperPhone', '+55 (15) 99999-0000'); ok('nothing before it rings', not g.is_visible('#helper'))
     g.click('nav [data-tab=phrases]'); g.click('#call'); ok('call and write while it rings', g.is_visible('#callHelper') and g.get_attribute('#callHelper', 'href') == 'tel:+5515999990000' and g.get_attribute('#writeHelper', 'href').startswith('sms:+5515999990000?body=I%20need%20help') and g.inner_text('#callHelper') == '📞 Call Ana <b>')

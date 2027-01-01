@@ -2,12 +2,15 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.4'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
+const VERSION = '1.0.5'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('ss_' + k)) ?? d } catch (e) { return d } };
-const save = (k, v) => { try { localStorage.setItem('ss_' + k, JSON.stringify(v)) } catch (e) { notify(t('noSave')) } };
+/* These stay in the memory of the page and are saved whole. `seen` is how this tab last knew each one, to notice when another tab changed it */
+const SHARED = ['phrases', 'tags', 'trashed', 'offered', 'recent', 'recentOther', 'lastText', 'helper', 'lang'], seen = {};
+const stored = k => { try { return localStorage.getItem('ss_' + k) } catch (e) { return null } };
+const save = (k, v) => { try { const s = JSON.stringify(v); localStorage.setItem('ss_' + k, s); if (SHARED.includes(k)) seen[k] = s } catch (e) { notify(t('noSave')) } };
 const loadList = k => { const v = load(k, []); return Array.isArray(v) ? v : [] };
 const newId = () => self.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
 /* Compares texts ignoring case, accents and punctuation. Emoji-only texts are compared as they are. */
@@ -1354,6 +1357,29 @@ function renderAll() {
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
   drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); drawCopy(); drawCopyButtons(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }
+/* ---------- The app open in two tabs ---------- */
+/* Each tab would save its own list over the one of the other, and a phrase would disappear. So a tab reads again what another one changed.
+   What this tab could not save is not thrown away: then nothing changed in the storage */
+function catchUp() {
+  if (!SHARED.some(k => stored(k) !== seen[k])) return;
+  if (!Array.isArray(load('phrases', null))) { if (!ringing) location.reload(); return } /* everything was erased there, and must not come back from here */
+  for (const k of SHARED) seen[k] = stored(k);
+  const at = document.activeElement?.id, before = lang;
+  phrases = load('phrases', []); tags = load('tags', tags); trashed = loadList('trashed'); offered = load('offered', offered);
+  recent = loadList('recent'); recentOther = pickLangs(load('recentOther', {})); lastText = load('lastText', ''); lang = I18N[load('lang', '')] ? load('lang', '') : lang;
+  hideUndo(); if (lang !== before) { hush(); renderAll() }
+  fillTagSelect($('newPhraseTag'), $('newPhraseTag').value); drawPhrases(); drawRecent(); fitField(); drawOffer(); drawCopy();
+  if (!$('editor').hidden) { drawTags(); drawList() }
+  if (!$('sub-call').contains(document.activeElement)) drawHelperFields();
+  if (at && document.activeElement?.id !== at) $(at)?.focus({preventScroll: true});
+  readRecordings().then(() => { drawPhrases(); if (!$('editor').hidden && !$('list').contains(document.activeElement)) drawList() }).catch(() => {});
+}
+for (const k of SHARED) seen[k] = stored(k);
+let catching = 0;
+addEventListener('storage', e => { if (e.key && !SHARED.includes(e.key.slice(3))) return; clearTimeout(catching); catching = setTimeout(catchUp, 60) });
+/* A tab that the phone froze receives no message, so it looks when it comes back */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp() }); addEventListener('pageshow', e => { if (e.persisted) catchUp() });
+
 for (const [id, d] of [['source', 'device'], ['rate', 1], ['theme', ''], ['model', 'eleven_flash_v2_5']]) $(id).value = load(id, d);
 $('paid').checked = load('paid', false); $('lock').checked = load('lock', false); $('suggest').checked = load('suggest', true); $('count').checked = load('count', true);
 $('text').value = load('draft', ''); drawHelperFields();
