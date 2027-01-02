@@ -2,7 +2,7 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.6'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
+const VERSION = '1.0.7'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
@@ -707,7 +707,7 @@ function drawRecent() {
     const box = make('div', {className: 'item'}, b, more); if (!open) return box;
     const has = phrases.some(p => norm(p.text) === norm(x)), plus = button(has ? '✓ ' + t('saved') : '＋ ' + t('savePhrase'), () => { addPhrase(x); drawRecent() }); plus.disabled = has;
     box.classList.add('open');
-    box.append(make('div', {className: 'actions'}, button(t('edit'), () => { setText(x); $('text').focus() }, t('editText', {x})), button(t('send'), () => openSend(x), t('sendThis', {x})), plus, button('✕ ' + t('forgetSaid'), () => forgetOne(x), t('deletePhrase', {x}), 'danger')));
+    box.append(make('div', {className: 'actions'}, button(t('rewrite'), () => { setText(x); $('text').focus() }, t('editText', {x})), button(t('send'), () => openSend(x), t('sendThis', {x})), plus, button('✕ ' + t('forgetSaid'), () => forgetOne(x), t('deletePhrase', {x}), 'danger')));
     return box;
   }) : [make('p', {className: 'muted', textContent: t('emptyHistory')})]));
 }
@@ -812,13 +812,12 @@ function phraseCard(p, i, siblings) {
     trashed = [{...p, when: Date.now()}, ...trashed]; save('trashed', trashed); savePhrases();
     offerUndo(t('undoPhrase', {x: p.text}), () => restore(p.id, at));
   }, t('deletePhrase', {x}));
-  const shown = p.photo && photos.has(p.photo), photo = button(t(p.photo ? 'removePhoto' : 'addPhoto'), () => {
-    if (!p.photo) { photoTarget = p.id; $('photoFile').value = ''; $('photoFile').click(); return }
+  const choose = button(t(p.photo ? 'changePhoto' : 'addPhoto'), () => pickPhoto(p.id), t(p.photo ? 'changePhotoOf' : 'photoFor', {x}), 'face'); choose.prepend(pictureOf(p));
+  const noPhoto = button(t('removePhoto'), () => {
     const id = p.photo; delete p.photo; savePhrases(); /* the picture itself stays until the app opens again, so it can come back */
     offerUndo(t('undoPhoto', {x: p.text}), () => { const q = phrases.find(y => y.id === p.id); if (q && !q.photo) { q.photo = id; savePhrases() } });
-  }, t(p.photo ? 'removePhotoOf' : 'photoFor', {x}));
-  if (shown) photo.prepend(pictureOf(p));
-  drawNote(); return make('div', {className: 'card'}, field, tag, make('div', {className: 'pair'}, photo, audio), make('div', {className: 'row'}, up, down, remove), note);
+  }, t('removePhotoOf', {x}));
+  drawNote(); return make('div', {className: 'card'}, make('div', {className: 'who'}, choose, make('div', {className: 'stack'}, field, tag)), make('div', {className: p.photo ? 'pair' : 'stack'}, ...p.photo ? [noPhoto] : [], audio), make('div', {className: 'row'}, up, down, remove), note);
 }
 $('emptyTrash').onclick = () => askTwice($('emptyTrash'), t('confirmEmptyTrash'), async () => {
   try { for (const x of trashed) for (const id of idsOf(x)) await removeRecording(id); trashed = []; save('trashed', trashed); hideUndo(); await readRecordings(); await readPhotos(true) } catch (e) { notify(t('wipeFailed')) }
@@ -837,10 +836,19 @@ $('file').onchange = async () => {
   try { await play(f, p.text, turn) } catch (e) { notify(t('badAudio')); return }
   try { await putRecording(p.id, p.text, f); await readRecordings(); drawList() } catch (e) { notify(t('noStore')) }
 };
+const pickPhoto = id => { photoTarget = id; $('photoFile').value = ''; $('photoFile').click() };
+/* The photo of a phrase that is still being written */
+let newPhoto = null;
+function drawNewPhoto() {
+  const b = $('newPhoto'), old = b.querySelector('img'); if (old) URL.revokeObjectURL(old.src);
+  b.textContent = t(newPhoto ? 'changePhoto' : 'addPhoto'); b.prepend(newPhoto ? make('img', {className: 'photo', src: URL.createObjectURL(newPhoto), alt: ''}) : make('span', {textContent: '📷', ariaHidden: 'true'}));
+}
+$('newPhoto').onclick = () => pickPhoto('');
 $('photoFile').onchange = async () => {
-  const f = $('photoFile').files[0], id = photoTarget; if (!f || !id) return; notify('');
+  const f = $('photoFile').files[0], id = photoTarget; if (!f) return; notify('');
   if (f.size > PHOTO_MB * 1e6) { notify(t('tooBig', {n: PHOTO_MB})); return }
   let small; try { small = await shrinkPhoto(f) } catch (e) { notify(t('badPhoto')); return }
+  if (!id) { newPhoto = small; drawNewPhoto(); return }
   try { const photo = await putPhoto(small), p = phrases.find(x => x.id === id); if (p) { p.photo = photo; savePhrases() } } catch (e) { notify(t('noStorePhoto')) }
 };
 /* Ready-made phrases that are not here yet. Nobody who already uses the app gets them without asking, because the others would change place */
@@ -881,12 +889,15 @@ function addPhrase(text, tag) {
 $('newPhrase').oninput = () => { const h = hint($('newPhrase').value); if (h && tagOf(h[2])) $('newPhraseTag').value = h[2] };
 $('newPhrase').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('add').click() };
 $('add').onclick = () => {
-  notify(''); const tag = $('newPhraseTag').value; openGroups.add(tag);
+  notify(''); const tag = $('newPhraseTag').value, blob = newPhoto; openGroups.add(tag);
   if (!addPhrase($('newPhrase').value, tag)) return;
+  const id = phrases.at(-1).id; newPhoto = null; drawNewPhoto();
+  if (blob) putPhoto(blob).then(photo => { const p = phrases.find(x => x.id === id); if (p) { p.photo = photo; savePhrases() } }).catch(() => notify(t('noStorePhoto')));
   $('newPhrase').value = ''; $('add').textContent = t('added'); setTimeout(() => { $('add').textContent = t('addPhrase') }, 2500);
 };
 function setEditing(on) {
   $('editor').hidden = !on; $('view').hidden = on;
+  newPhoto = null; drawNewPhoto();
   if (on) { openGroups.clear(); $('tagsBox').open = false; drawTags(); drawList() } else drawPhrases();
   fitTop(); scrollTo(0, 0);
 }
@@ -1087,6 +1098,7 @@ $('prepare').onclick = async () => {
 
 /* ---------- Settings: words said in another way ---------- */
 function drawWords() {
+  const x = t('wordsExamples').split('|'); $('wordsExamples').replaceChildren(...[0, 2].map(i => make('p', {}, make('small', {textContent: x[i]}), make('span', {textContent: x[i + 1]}))));
   $('wordList').replaceChildren(...wordsNow().map(x => {
     const [from, to] = x, same = y => wordKey(y[0]) === wordKey(from);
     const remove = button('✕', () => {
@@ -1464,7 +1476,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 $('version').textContent = 'SpeakStill ' + VERSION;
 function renderAll() {
   translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
-  fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');
+  fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk'); drawNewPhoto();
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
   drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawWords(); drawSub(); drawCopy(); drawCopyButtons(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }

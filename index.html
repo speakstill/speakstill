@@ -100,9 +100,10 @@
     </div></details>
     <div class="card">
       <h2><label for="newPhrase" data-t="newPhrase"></label></h2>
-      <input type="text" id="newPhrase" autocomplete="off" data-tp="writePhrase">
-      <label for="newPhraseTag" data-t="tag"></label>
-      <select id="newPhraseTag"></select>
+      <div class="who"><button id="newPhoto" class="face"></button><div class="stack">
+        <input type="text" id="newPhrase" autocomplete="off" data-tp="writePhrase">
+        <select id="newPhraseTag" data-ta="tag"></select>
+      </div></div>
       <button id="add" class="primary" data-t="addPhrase"></button>
     </div>
     <div class="card" id="readyBox" hidden>
@@ -210,6 +211,7 @@
     <label for="wordTo" data-t="wordTo"></label>
     <input type="text" id="wordTo" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200">
     <div class="pair"><button id="wordHear" data-t="wordHear"></button><button id="wordAdd" class="primary" data-t="wordAdd"></button></div>
+    <div id="wordsExamples" class="examples"></div>
     <div id="wordList" class="stack"></div>
   </div></div>
   <div class="sub" id="sub-call" data-title="callTitle" hidden><div class="card">

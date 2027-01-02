@@ -120,7 +120,13 @@ details[open]>summary::before{content:'▾'}
 .grid.large .photo{width:5.5rem;height:5.5rem}
 .grid.xlarge .photo{width:6.5rem;height:6.5rem;border-radius:14px}
 .giant .photo{width:auto;height:clamp(3rem,9vh,7rem);aspect-ratio:1}
-.pair .photo{width:2.2rem;height:2.2rem;border-radius:8px;margin-right:8px;vertical-align:middle}
+/* While editing, the photo is beside the text, where it is seen first */
+.who{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:8px}
+.face{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;font-size:.88rem;line-height:1.15;overflow-wrap:anywhere}
+.face span{font-size:2rem;line-height:1.2}
+.face .photo{width:4rem;height:4rem}
+.examples{display:grid;gap:8px;background:var(--soft);border-radius:12px;padding:10px 12px}
+.examples p{margin:0;display:grid;overflow-wrap:anywhere}
 .word{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px;gap:6px;align-items:center;overflow-wrap:anywhere}
 .word button{padding:6px}
 
