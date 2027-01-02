@@ -2,7 +2,7 @@
 // All files of a version are saved together, so the app never mixes versions.
 // Raise the number in CACHE on every release, here and in VERSION, in app.js. The Android app reads it from here.
 // 1.0.1 is a fix, 1.1.0 has something new, 2.0.0 changes the way of using the app.
-const CACHE = 'speakstill-app-1.0.6';
+const CACHE = 'speakstill-app-1.0.7';
 const FILES = ['./', 'style.css', 'theme.js', 'i18n.js', 'native.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(

@@ -2,6 +2,12 @@
 
 The version is at the end of the settings. A fix raises the last number, something new raises the middle one, and a new way of using the app raises the first.
 
+## 1.0.7
+
+- The photo of a phrase is now beside its text, the first thing seen when editing, and a new phrase can have one from the start. A photo can also be changed without removing it first.
+- In the history, the button that brings a sentence back to the field is called “Change text”, because “Edit” is also the name of the page of the phrases.
+- Pronunciation and shortcuts: two examples below the fields show what it is for.
+
 ## 1.0.6
 
 - Photos: a phrase can show a picture in place of the icon. It is made small, loses the place and date that cameras write in the file, stays on the device and goes in the backup.

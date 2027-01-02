@@ -136,7 +136,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
 
     # History: one sentence can be deleted alone
     g = new(script=TALK); g.evaluate("for(const x of ['One','Private','Three']){say(x);remember(x)};hush();keepSaid('Private')"); g.click('nav [data-tab=history]'); ok('actions are folded', g.locator('.actions').count() == 0)
-    g.click('.item:has-text("Private") .more'); ok('actions have names', g.locator('.actions button').all_inner_texts() == ['✎ Edit', '➤ Send', '＋ Save as a phrase', '✕ Delete'], g.locator('.actions button').all_inner_texts())
+    g.click('.item:has-text("Private") .more'); ok('actions have names', g.locator('.actions button').all_inner_texts() == ['✎ Change text', '➤ Send', '＋ Save as a phrase', '✕ Delete'], g.locator('.actions button').all_inner_texts())
     g.click('.actions .danger'); ok('deletes only that one, everywhere', g.evaluate("recent.join()==='Three,One'&&!JSON.stringify({...localStorage}).includes('Private')&&!$('text').value") and 'Private' not in g.inner_text('body')); g.click('#undo'); ok('and it can come back', g.evaluate("recent.join()") == 'Three,Private,One')
 
     # Languages do not mix: neither the history nor the recordings
@@ -187,7 +187,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     # Words that the voice says in another way
     g = new('pt-BR', script=TALK); g.evaluate("openTab('settings');openSub('words')")
     for a, b in [('Nissin', 'Níssim'), ('pq', 'porque'), ('dr', 'doutor'), ('dr ana', 'doutora Ana'), ('a+b', 'a mais b')]: g.fill('#wordFrom', a); g.fill('#wordTo', b); g.click('#wordAdd')
-    ok('words are listed', g.locator('#wordList .word').count() == 5 and not g.input_value('#wordFrom')); g.evaluate("openTab('phrases')")
+    ok('examples explain what it is for', g.inner_text('#wordsExamples').count('→') == 2); ok('words are listed', g.locator('#wordList .word').count() == 5 and not g.input_value('#wordFrom')); g.evaluate("openTab('phrases')")
     g.fill('#text', 'PQ o drama do dr Nissin? pq pq. Dr Ana, a+b'); g.click('#speak')
     ok('the voice says the taught words, and only whole ones', g.evaluate("said.join('')") == 'porque o drama do doutor Níssim? porque porque. doutora Ana, a mais b', g.evaluate('said')); ok('and the screen keeps what was written', g.input_value('#text').startswith('PQ o drama') and g.evaluate('recent[0]').startswith('PQ o drama'))
     ok('the audio is made again only when what it says changes', g.evaluate("cacheKey('Oi')===[load('extVoice',''),modelNow(),'pt','Oi'].join('|')&&cacheKey('pq')!==(saveWords([['pq','por quê']]),cacheKey('pq'))&&cacheKey('pq|x').split('|').slice(3).join('|')==='pq|x'"))
@@ -209,8 +209,14 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     first = "phrases.find(p=>p.k==='help')"; img = '#phrases .phrase img.photo'
     def add_photo(g, f):
         g.evaluate("setEditing(true);for(const d of document.querySelectorAll('.group'))d.open=true"); g.wait_for_timeout(100)
-        with g.expect_file_chooser() as c: g.click('.card:has([id="p-%s"]) .pair button >> nth=0' % g.evaluate(first + '.id'))
+        with g.expect_file_chooser() as c: g.click('.card:has([id="p-%s"]) .face' % g.evaluate(first + '.id'))
         c.value.set_files(f); g.wait_for_timeout(500)
+    n = new('pt-BR', h=430); n.click('#edit')
+    with n.expect_file_chooser() as c: n.click('#newPhoto')
+    c.value.set_files(shot); n.wait_for_timeout(400); ok('a new phrase shows its photo before it is saved', n.locator('#newPhoto img').count() == 1); n.fill('#newPhrase', 'Meu cachorro'); n.click('#add'); n.wait_for_timeout(300)
+    ok('and is saved with it', n.evaluate("!!phrases.at(-1).photo&&phrases.at(-1).text==='Meu cachorro'") and n.locator('#newPhoto img').count() == 0)
+    for l in ('pt-BR', 'de-DE', 'ru-RU', 'fr-FR'):
+        n = new(l, w=320); n.evaluate("setEditing(true);for(const d of document.querySelectorAll('.group'))d.open=true"); ok('editing fits ' + l, n.evaluate("document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.face')].every(b=>b.scrollWidth<=b.clientWidth+1)"))
     add_photo(g, shot); g.evaluate('setEditing(false)'); ok('a photo takes the place of the icon', g.locator(img).count() == 1 and g.evaluate("document.querySelector('%s').naturalWidth" % img) == 320)
     middle = "(()=>{const i=document.querySelector('%s'),c=document.createElement('canvas');c.width=c.height=320;const d=c.getContext('2d');d.drawImage(i,0,0);return [5,160,315].every(x=>{const p=d.getImageData(x,160,1,1).data;return p[2]>200&&p[0]<60})})()" % img
     ok('and it is the middle of the picture', g.evaluate(middle)); g.click(img.replace(' img.photo', ':has(img)')); ok('the button still speaks', g.evaluate("said.join('')") == 'Help me')
