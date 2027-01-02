@@ -2,7 +2,7 @@
    Copyright (C) 2026 Arthur Mello. License: GPL-3.0 (see LICENSE). */
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.0.5'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
+const VERSION = '1.0.6'; /* the same number as in sw.js; the end of the settings shows it, so who asks for help can tell which one they have */
 const all = q => document.querySelectorAll(q);
 
 /* ---------- Small helpers ---------- */
@@ -186,12 +186,53 @@ async function tidy() {
   drawPhrases(); if (!$('editor').hidden) drawList();
 }
 
+/* ---------- Photos of the phrases. They have a database of their own, so a page still open with an older version keeps its recordings ---------- */
+const PHOTO = 320, PHOTO_MB = 30, photos = new Map(); /* id of the photo -> its address in the memory of the page */
+let photoBase = null;
+const openPhotos = () => photoBase ||= new Promise((ok, bad) => {
+  const r = indexedDB.open('speakstill-photos', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('photos');
+  r.onsuccess = () => { r.result.onclose = () => { photoBase = null }; ok(r.result) }; r.onerror = () => bad(r.error);
+}).catch(e => { photoBase = null; throw e });
+async function photoStore(mode, fn) {
+  const tx = (await openPhotos()).transaction('photos', mode), end = new Promise((ok, bad) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => bad(tx.error || new Error('photos')) });
+  end.catch(() => {}); const v = await fn(tx.objectStore('photos')); await end; return v;
+}
+const getPhoto = id => photoStore('readonly', s => done(s.get(id)));
+async function putPhoto(blob) { const id = newId(); await photoStore('readwrite', s => done(s.put(blob, id))); photos.set(id, URL.createObjectURL(blob)); return id }
+/* Loads the ones in use. When cleaning, erases those that no phrase uses, here or in another tab */
+async function readPhotos(clean) {
+  const mine = () => new Set([...phrases, ...trashed, ...loadList('phrases'), ...loadList('trashed')].map(p => p.photo).filter(Boolean));
+  if (!clean && ![...mine()].some(id => !photos.has(id))) return;
+  for (const id of await photoStore('readonly', s => done(s.getAllKeys()))) {
+    if (mine().has(id)) { if (!photos.has(id)) { const b = await getPhoto(id); if (b) photos.set(id, URL.createObjectURL(b)) } continue }
+    if (clean) { await photoStore('readwrite', s => done(s.delete(id))); URL.revokeObjectURL(photos.get(id)); photos.delete(id) }
+  }
+  drawPhrases(); if (!$('editor').hidden && !$('list').contains(document.activeElement)) drawList();
+}
+/* The middle of the picture, small. Drawing it again also takes away the place and the date that cameras write inside the file */
+async function shrinkPhoto(file) {
+  const u = URL.createObjectURL(file), i = new Image();
+  try {
+    i.src = u; await i.decode(); const w = i.naturalWidth, h = i.naturalHeight, s = Math.min(w, h); if (!s) throw new Error('photo');
+    const c = make('canvas', {width: PHOTO, height: PHOTO}), d = c.getContext('2d'); d.fillStyle = '#fff'; d.fillRect(0, 0, PHOTO, PHOTO);
+    d.drawImage(i, (w - s) / 2, (h - s) / 2, s, s, 0, 0, PHOTO, PHOTO);
+    return await new Promise((ok, bad) => c.toBlob(b => b ? ok(b) : bad(new Error('photo')), 'image/jpeg', .85));
+  } finally { URL.revokeObjectURL(u) }
+}
+/* What stands for the phrase: its photo or, without one, the icon */
+function pictureOf(p) {
+  const u = p.photo && photos.get(p.photo); if (u) return make('img', {className: 'photo', src: u, alt: '', draggable: false});
+  const i = make('span', {textContent: iconOf(p)}); i.setAttribute('aria-hidden', 'true'); return i;
+}
+
 /* ---------- Speaking ---------- */
 const API = 'https://api.elevenlabs.io', canSpeak = 'speechSynthesis' in window, player = new Audio();
 const SILENCE = 'data:audio/wav;base64,' + btoa('RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0' + '\x80'.repeat(800));
 let turn = 0, request = null, currentUrl = '', unlocked = false, utterances = [], now = {phase: '', text: '', since: 0};
 const modelNow = () => load('model', 'eleven_flash_v2_5');
-const cacheKey = text => [load('extVoice', ''), modelNow(), lang, text].join('|');
+/* A name, a medicine or a shortcut can be said in another way. The key of the audio has a short number of what is really said, so a corrected word is made again */
+const cacheKey = text => { const x = aloud(text); return [load('extVoice', ''), modelNow(), lang + (x === text ? '' : '~' + sig(x)), text].join('|') };
 const externalReady = () => load('source', 'device') === 'eleven' && load('apiKey', '') && load('extVoice', '');
 
 function setPhase(phase, text = '') {
@@ -214,24 +255,49 @@ async function callApi(path, options = {}) {
   if (r.status === 401) throw new Error(t('refused'));
   if (r.status === 429) throw new Error(t('busy'));
   if (r.status === 402) throw Object.assign(new Error(t('needsPlan')), {paidVoice: /library/i.test(msg)});
-  throw Object.assign(new Error(t('apiError', {n: r.status, x: msg})), {badModel: /model/i.test(code + msg) && [400, 404, 422].includes(r.status)});
+  const about = code + ' ' + msg, badModel = /model/i.test(about) && [400, 404, 422].includes(r.status);
+  /* ElevenLabs retires its ready-made voices during 2027, and a person can also delete a voice there */
+  const voiceGone = !badModel && /voice/i.test(about) && /not.?found|does not exist|no longer|expired|deprecated|retired|removed/i.test(about);
+  throw Object.assign(new Error(t('apiError', {n: r.status, x: msg})), {badModel, voiceGone});
+}
+/* ---------- Words that the voice says in another way. The screen keeps what was written, and only the voice changes ---------- */
+const WORDS_MAX = 200, WORD = 40, SAID = 200, wordKey = s => s.normalize('NFC').toLowerCase();
+const cleanWords = o => Object.fromEntries(Object.keys(I18N).map(l => [l, (Array.isArray(o?.[l]) ? o[l] : [])
+  .filter(x => Array.isArray(x) && isText(x[0]) && isText(x[1]) && x[0].length <= WORD && x[1].length <= SAID).map(x => [x[0].trim(), x[1].trim()]).slice(0, WORDS_MAX)]).filter(([, v]) => v.length));
+const wordsNow = () => cleanWords(load('words', {}))[lang] || [];
+const saveWords = list => save('words', {...cleanWords(load('words', {})), [lang]: list});
+/* Whole words only, so "dr" does not change "drink". Chinese has no spaces between words */
+function aloud(text) {
+  const list = wordsNow(); if (!list.length) return text;
+  const say = new Map(list.map(([a, b]) => [wordKey(a), b])), cjk = k => /[\u3400-\u9fff]/.test(k);
+  const any = f => [...say.keys()].filter(f).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const spaced = any(k => !cjk(k)), joined = any(cjk), letter = '\\p{L}\\p{M}\\p{N}';
+  const re = [spaced && `(^|[^${letter}])(${spaced})(?![${letter}])`, joined && `()(${joined})`].filter(Boolean).join('|');
+  return text.normalize('NFC').replace(new RegExp(re, 'giu'), (m, ...g) => { const at = g[1] === undefined ? 2 : 0; return (g[at] || '') + (say.get(wordKey(g[at + 1])) ?? g[at + 1]) });
 }
 /* Longer texts, usually pasted by mistake, would spend many credits at once */
 const PAID_LIMIT = 2000;
 async function generate(text, signal) {
-  if (text.length > PAID_LIMIT) throw new Error(t('tooLong', {n: PAID_LIMIT}));
+  const words = aloud(text); if (words.length > PAID_LIMIT) throw new Error(t('tooLong', {n: PAID_LIMIT}));
   const voice = load('extVoice', ''), model = modelNow(), key = cacheKey(text);
   try {
     const r = await callApi('/v1/text-to-speech/' + encodeURIComponent(voice) + '?output_format=mp3_44100_64',
-      {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text, model_id: model, language_code: lang}), signal});
+      {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: words, model_id: model, language_code: lang}), signal});
     const blob = await r.blob();
     if (!blob.size || !/^(audio\/|application\/octet-stream)/.test(blob.type)) throw new Error(t('apiError', {n: r.status, x: ''}));
     putCached(key, blob).catch(() => {}); return blob;
   } catch (e) {
     if (e.badModel && model !== 'eleven_flash_v2_5') { save('model', 'eleven_flash_v2_5'); $('model').value = 'eleven_flash_v2_5'; return generate(text, signal) }
-    if (e.paidVoice) { save('extVoices', loadList('extVoices').filter(v => v.id !== voice)); drawExternalVoices(); e.message = t('paidVoice') }
+    if (e.paidVoice || e.voiceGone) { dropVoice(voice); e.message = t(e.paidVoice ? 'paidVoice' : 'voiceGone') }
     throw e;
   }
+}
+/* A voice that does not work any more leaves the list. Others may have gone together, so the list is asked again, once. Without any voice left, the phone speaks */
+let listedAgain = false;
+function dropVoice(id) {
+  const left = loadList('extVoices').filter(v => v.id !== id); save('extVoices', left); if (!left.length) save('extVoice', ''); drawExternalVoices();
+  if (listedAgain) return; listedAgain = true;
+  findVoices(id).catch(e => { if (e.none) { save('extVoices', []); save('extVoice', ''); drawExternalVoices() } });
 }
 async function play(blob, text, mine) {
   if (currentUrl) URL.revokeObjectURL(currentUrl);
@@ -299,7 +365,7 @@ function speakWithDevice(text, mine, wasBusy, instead) {
   const voice = instead || speechSynthesis.getVoices().find(v => v.voiceURI === $('deviceVoice').value); let gaveUp = false;
   const start = () => {
     if (mine !== turn) return;
-    utterances = pieces(text).map((p, i, list) => {
+    utterances = pieces(aloud(text)).map((p, i, list) => {
       const u = new SpeechSynthesisUtterance(p);
       if (voice) u.voice = voice; u.lang = voice ? voice.lang : speechLang(); u.rate = Number($('rate').value);
       if (i === list.length - 1) u.onend = () => { if (mine === turn) setPhase('') };
@@ -517,7 +583,7 @@ let sendFile = null, sendText = '', sendTurn = 0;
 async function findAudio(text) {
   const p = phraseWithRecording(text), rec = p && await getRecording(p.id); if (rec) return rec.blob;
   if (!externalReady()) {
-    if (window.nativeApp) return nativeApp.speechFile(text, speechLang(), $('deviceVoice').value, Number($('rate').value)).catch(() => { throw new Error(t('voiceFailed')) });
+    if (window.nativeApp) return nativeApp.speechFile(aloud(text), speechLang(), $('deviceVoice').value, Number($('rate').value)).catch(() => { throw new Error(t('voiceFailed')) });
     throw new Error(t('noDeviceFile'));
   }
   const saved = await getCached(cacheKey(text)); if (saved) return saved;
@@ -583,8 +649,8 @@ function askTwice(b, question, fn) {
 
 /* ---------- Drawing phrases ---------- */
 function phraseButton(p) {
-  const b = button('', () => speakNow(p.text, p.id), '', 'phrase'), i = make('span', {textContent: iconOf(p)}); i.setAttribute('aria-hidden', 'true');
-  b.dataset.color = tagOf(p.tag)?.color || ''; b.dataset.says = p.text.trim(); b.append(i, make('span', {textContent: p.text}));
+  const b = button('', () => speakNow(p.text, p.id), '', 'phrase');
+  b.dataset.color = tagOf(p.tag)?.color || ''; b.dataset.says = p.text.trim(); b.append(pictureOf(p), make('span', {textContent: p.text}));
   if (recordingFits(p)) { const m = make('span', {className: 'mic', textContent: '🎤', title: t('hasRecording')}); m.setAttribute('aria-label', t('hasRecording')); b.append(m) }
   return b;
 }
@@ -709,7 +775,7 @@ $('saveTags').onclick = () => { saveTags(); $('tagsBox').open = false; scrollTo(
 
 /* ---------- Editing phrases ---------- */
 const openGroups = new Set();
-let audioTarget = null;
+let audioTarget = null, photoTarget = '';
 function savePhrases() { save('phrases', phrases); drawPhrases(); drawList() }
 function drawList() {
   const groups = [...tags, {id: '', emoji: '', name: t('noTag'), color: ''}].map(x => [x, phrases.filter(p => x.id ? p.tag === x.id : !tagOf(p.tag))]).filter(([, ps]) => ps.length);
@@ -746,10 +812,16 @@ function phraseCard(p, i, siblings) {
     trashed = [{...p, when: Date.now()}, ...trashed]; save('trashed', trashed); savePhrases();
     offerUndo(t('undoPhrase', {x: p.text}), () => restore(p.id, at));
   }, t('deletePhrase', {x}));
-  drawNote(); return make('div', {className: 'card'}, field, tag, make('div', {className: 'row'}, up, down, audio, remove), note);
+  const shown = p.photo && photos.has(p.photo), photo = button(t(p.photo ? 'removePhoto' : 'addPhoto'), () => {
+    if (!p.photo) { photoTarget = p.id; $('photoFile').value = ''; $('photoFile').click(); return }
+    const id = p.photo; delete p.photo; savePhrases(); /* the picture itself stays until the app opens again, so it can come back */
+    offerUndo(t('undoPhoto', {x: p.text}), () => { const q = phrases.find(y => y.id === p.id); if (q && !q.photo) { q.photo = id; savePhrases() } });
+  }, t(p.photo ? 'removePhotoOf' : 'photoFor', {x}));
+  if (shown) photo.prepend(pictureOf(p));
+  drawNote(); return make('div', {className: 'card'}, field, tag, make('div', {className: 'pair'}, photo, audio), make('div', {className: 'row'}, up, down, remove), note);
 }
 $('emptyTrash').onclick = () => askTwice($('emptyTrash'), t('confirmEmptyTrash'), async () => {
-  try { for (const x of trashed) for (const id of idsOf(x)) await removeRecording(id); trashed = []; save('trashed', trashed); hideUndo(); await readRecordings() } catch (e) { notify(t('wipeFailed')) }
+  try { for (const x of trashed) for (const id of idsOf(x)) await removeRecording(id); trashed = []; save('trashed', trashed); hideUndo(); await readRecordings(); await readPhotos(true) } catch (e) { notify(t('wipeFailed')) }
   drawList();
 });
 function restore(id, at = phrases.length) {
@@ -765,11 +837,17 @@ $('file').onchange = async () => {
   try { await play(f, p.text, turn) } catch (e) { notify(t('badAudio')); return }
   try { await putRecording(p.id, p.text, f); await readRecordings(); drawList() } catch (e) { notify(t('noStore')) }
 };
+$('photoFile').onchange = async () => {
+  const f = $('photoFile').files[0], id = photoTarget; if (!f || !id) return; notify('');
+  if (f.size > PHOTO_MB * 1e6) { notify(t('tooBig', {n: PHOTO_MB})); return }
+  let small; try { small = await shrinkPhoto(f) } catch (e) { notify(t('badPhoto')); return }
+  try { const photo = await putPhoto(small), p = phrases.find(x => x.id === id); if (p) { p.photo = photo; savePhrases() } } catch (e) { notify(t('noStorePhoto')) }
+};
 /* Ready-made phrases that are not here yet. Nobody who already uses the app gets them without asking, because the others would change place */
 const missingStarters = () => starters().filter(x => ![...phrases, ...trashed].some(p => p.k === x.k || norm(p.text) === norm(x.text)));
 const newStarters = () => missingStarters().filter(x => !offered.includes(x.k));
 /* The person never changed, moved or deleted a phrase */
-const neverEdited = () => !trashed.length && phrases.map(p => p.k + ' ' + p.tag + ' ' + p.text).join('|') === starters().filter(x => offered.includes(x.k)).map(x => x.k + ' ' + x.tag + ' ' + x.text).join('|');
+const neverEdited = () => !trashed.length && !phrases.some(p => p.photo) && phrases.map(p => p.k + ' ' + p.tag + ' ' + p.text).join('|') === starters().filter(x => offered.includes(x.k)).map(x => x.k + ' ' + x.tag + ' ' + x.text).join('|');
 const closeOffer = () => { offered = [...new Set([...offered, ...allStarters()])]; save('offered', offered) };
 /* One notice at a time, and none for who uses the simple or the locked screen */
 function drawOffer() {
@@ -941,8 +1019,10 @@ function drawExternalVoices() {
   $('extVoice').replaceChildren(...list.map(v => new Option(v.name + ' (' + [t(v.kind), about(v)].filter(Boolean).join(', ') + ')', v.id)));
   if (!list.length) return;
   if (!list.some(v => v.id === load('extVoice', ''))) save('extVoice', (list.find(v => v.own) || list[0]).id);
-  $('extVoice').value = load('extVoice', '');
+  $('extVoice').value = load('extVoice', ''); drawEnding();
 }
+/* Only who uses a ready-made voice needs to know that they are ending */
+const drawEnding = () => { $('voiceEnding').hidden = loadList('extVoices').find(v => v.id === load('extVoice', ''))?.kind !== 'standard' };
 async function listVoices(type) {
   const out = []; let page = '';
   for (let n = 0; n < 5; n++) {
@@ -952,14 +1032,14 @@ async function listVoices(type) {
   return out;
 }
 /* 'community' is the public library, which ElevenLabs refuses through the API on the free plan */
-async function findVoices() {
+async function findVoices(except) {
   const kinds = {cloned: 'cloned', professional: 'cloned', generated: 'created'}, out = [], seen = new Set();
-  const add = (vs, f) => { for (const v of vs) if (!seen.has(v.voice_id)) { seen.add(v.voice_id); out.push({id: v.voice_id, name: v.name, langs: voiceLangs(v), ...f(v)}) } };
+  const add = (vs, f) => { for (const v of vs) if (v.voice_id !== except && !seen.has(v.voice_id)) { seen.add(v.voice_id); out.push({id: v.voice_id, name: v.name, langs: voiceLangs(v), ...f(v)}) } };
   const mine = await listVoices('non-community'), standard = await listVoices('default');
   add(mine.filter(v => v.category !== 'premade'), v => ({kind: kinds[v.category] || 'created', own: true}));
   add([...mine, ...standard], () => ({kind: 'standard', own: false}));
   if (load('paid', false)) add(await listVoices('community'), () => ({kind: 'paidPlan', own: false}));
-  if (!out.length) throw new Error(t('noVoices'));
+  if (!out.length) throw Object.assign(new Error(t('noVoices')), {none: true});
   save('extVoices', out); drawExternalVoices(); return out.length;
 }
 $('connect').onclick = async () => {
@@ -980,7 +1060,7 @@ $('forget').onclick = () => askTwice($('forget'), t('confirmForget'), () => {
 });
 $('source').onchange = () => { save('source', $('source').value); drawSource(); setStatus($('source').value === 'eleven' && !externalReady() ? t('connectBelow') : '') };
 $('voiceLang').onchange = () => { save('voiceLang', $('voiceLang').value); drawExternalVoices() };
-$('extVoice').onchange = () => save('extVoice', $('extVoice').value);
+$('extVoice').onchange = () => { save('extVoice', $('extVoice').value); drawEnding() };
 $('model').onchange = () => save('model', $('model').value);
 $('test').onclick = () => say(t('testText'));
 /* It spends credits, so it says how much before it starts, and the same button or Stop ends it */
@@ -990,7 +1070,7 @@ $('prepare').onclick = async () => {
   const missing = [];
   for (const x of new Set(phrases.filter(p => !recordingFits(p)).map(p => p.text.trim()))) if (!await getCached(cacheKey(x))) missing.push(x);
   if (!missing.length) { setStatus(t('prepared')); return }
-  askTwice($('prepare'), t('confirmPrepare', {n: missing.length, c: missing.join('').length}), async () => {
+  askTwice($('prepare'), t('confirmPrepare', {n: missing.length, c: missing.map(aloud).join('').length}), async () => {
     const c = preparing = new AbortController(); let n = 0, late = false;
     $('prepare').textContent = t('stopPreparing');
     try {
@@ -1004,6 +1084,26 @@ $('prepare').onclick = async () => {
     preparing = null; $('prepare').textContent = t('prepare');
   });
 };
+
+/* ---------- Settings: words said in another way ---------- */
+function drawWords() {
+  $('wordList').replaceChildren(...wordsNow().map(x => {
+    const [from, to] = x, same = y => wordKey(y[0]) === wordKey(from);
+    const remove = button('✕', () => {
+      const before = wordsNow(); saveWords(before.filter(y => !same(y))); drawWords();
+      offerUndo(t('undoPhrase', {x: from}), () => { const now = wordsNow(); if (!now.some(same)) now.splice(before.findIndex(same), 0, x); saveWords(now); drawWords() });
+    }, t('deletePhrase', {x: from}));
+    return make('div', {className: 'word'}, make('span', {}, make('b', {textContent: from}), ' → ' + to), button('▶', () => say(from), t('wordHear') + ': ' + from), remove);
+  }));
+}
+$('wordHear').onclick = () => { const x = $('wordTo').value.trim(); if (x) say(x); else $('wordTo').focus() };
+$('wordAdd').onclick = () => {
+  const from = $('wordFrom').value.trim(), to = $('wordTo').value.trim(); if (!from || !to) { $(from ? 'wordTo' : 'wordFrom').focus(); return }
+  saveWords([[from, to], ...wordsNow().filter(y => wordKey(y[0]) !== wordKey(from))].slice(0, WORDS_MAX)); drawWords();
+  $('wordFrom').value = $('wordTo').value = ''; $('wordAdd').textContent = t('wordAdded'); setTimeout(() => { $('wordAdd').textContent = t('wordAdd') }, 2500);
+};
+$('wordFrom').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('wordTo').focus() };
+$('wordTo').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('wordAdd').click() };
 
 /* ---------- Settings: phone voice, screen and language ---------- */
 function drawDeviceVoices() {
@@ -1022,7 +1122,7 @@ $('theme').onchange = () => setLook('theme', $('theme').value);
 /* Sizes are chosen by looking: each option shows the person's own phrases in the real size. The simple screen is the last step of the buttons */
 const SIZES = [['', 'sizeNormal'], ['large', 'sizeLarge'], ['xlarge', 'sizeXlarge']], TEXT_PX = {'': 18, large: 21, xlarge: 24};
 function sampleOf(p) {
-  const s = make('span', {className: 'phrase'}, make('span', {textContent: iconOf(p)}), make('span', {textContent: p.text}));
+  const s = make('span', {className: 'phrase'}, pictureOf(p), make('span', {textContent: p.text}));
   s.dataset.color = tagOf(p.tag)?.color || ''; return s;
 }
 function drawSizes() {
@@ -1077,11 +1177,12 @@ const setTo = keys => Object.fromEntries(keys.map(k => [k, load(k, null)]).filte
 /* The whole app in one file. Without the private part (history, trash and ElevenLabs) it can be given to other people */
 async function makeCopy(everything) {
   await databaseSoon(20000); await readRecordings();
-  const kept = [...phrases, ...(everything ? trashed : [])], recs = [], audios = [];
+  const kept = [...phrases, ...(everything ? trashed : [])], recs = [], audios = [], pictures = [];
   for (const id of recordings.keys()) if (kept.some(p => idsOf(p).includes(id))) { const r = await getRecording(id); recs.push(JSON.stringify({id, text: r.text, audio: await toDataUrl(r.blob)})) }
+  for (const p of kept) if (p.photo) { const b = await getPhoto(p.photo).catch(() => null); if (b) pictures.push(JSON.stringify({id: p.photo, image: await toDataUrl(b)})) }
   const data = {app: 'speakstill', version: 2, phrases, tags, settings: setTo(['rate', 'theme', 'size', 'cards'])};
   if (everything) {
-    Object.assign(data.settings, setTo(['lang', 'helper', ...SWITCHES, ...voiceKeys()]));
+    Object.assign(data.settings, setTo(['lang', 'helper', 'words', ...SWITCHES, ...voiceKeys()]));
     Object.assign(data, {everything: true, trashed, history: {recent, lang, other: recentOther, lastText, draft: load('draft', '')}});
     if (load('apiKey', '')) {
       data.eleven = setTo(['apiKey', 'source', 'extVoice', 'extVoices', 'voiceLang', 'model', 'paid']);
@@ -1090,12 +1191,12 @@ async function makeCopy(everything) {
   }
   /* In pieces, because all the audio in a single text could be too much for the phone */
   const list = (name, items) => [',"' + name + '":[', ...items.flatMap((x, i) => i ? [',', x] : [x]), ']'];
-  const parts = [JSON.stringify(data).slice(0, -1), ...list('recordings', recs), ...list('audios', audios), '}'];
+  const parts = [JSON.stringify(data).slice(0, -1), ...list('recordings', recs), ...list('photos', pictures), ...list('audios', audios), '}'];
   return [new File(parts, 'speakstill-' + new Date().toLocaleDateString('sv') + '.json', {type: 'application/json'}), recs.length];
 }
 /* When the last full copy was made and what it had, as short numbers, to know how much is new since then */
 const DAY = 864e5, sig = x => { let h = 5381; for (const c of x) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h };
-const ownThings = () => [...phrases.filter(p => !(p.k && p.text === I18N[lang].phraseSet[p.k])).map(p => [sig(p.text), 1]), ...[...recordings].map(([id, x]) => [sig('r' + id + x), 3])];
+const ownThings = () => [...phrases.filter(p => !(p.k && p.text === I18N[lang].phraseSet[p.k])).map(p => [sig(p.text), 1]), ...[...recordings].map(([id, x]) => [sig('r' + id + x), 3]), ...phrases.filter(p => p.photo).map(p => [sig('p' + p.photo), 1]), ...wordsNow().map(x => [sig('w' + x), 1])];
 function needsCopy() {
   const last = load('lastCopy', null), seen = new Set(last?.seen || []), now = Date.now();
   /* A recording counts more: a voice that is gone cannot be recorded again */
@@ -1148,10 +1249,10 @@ $('cloudCopy').onclick = () => saveCopy(async (file, numbers, full) => {
   $('copyStatus').textContent = t('copyReady', {x: t('quoted', {x: t('keepCopy')})}); $('keepCopy').hidden = false; $('keepCopy').scrollIntoView({block: 'nearest'});
   $('keepCopy').onclick = () => share().catch(e => { if (e.name !== 'AbortError') { console.warn('share', e); $('keepCopy').hidden = true; failed() } });
 });
-const fromDataUrl = s => { const head = /^data:([^,]{0,100});base64,/.exec(s); if (!head) throw new Error('audio'); return new Blob([Uint8Array.from(atob(s.slice(head[0].length)), c => c.charCodeAt(0))], {type: audioType(head[1])}) };
+const fromDataUrl = (s, type = audioType) => { const head = /^data:([^,]{0,100});base64,/.exec(s); if (!head) throw new Error('audio'); return new Blob([Uint8Array.from(atob(s.slice(head[0].length)), c => c.charCodeAt(0))], {type: type(head[1])}) };
 const isText = s => typeof s === 'string' && !!s.trim();
 /* Nothing was changed since the first launch, so a full copy can take the place of the starter phrases */
-const untouched = () => !recordings.size && !recent.length && !Object.keys(recentOther).length && !trashed.length && phrases.length === Object.keys(I18N.en.phraseSet).length && phrases.every(p => p.k && p.text === I18N[lang].phraseSet[p.k])
+const untouched = () => !recordings.size && !recent.length && !Object.keys(recentOther).length && !trashed.length && phrases.length === Object.keys(I18N.en.phraseSet).length && phrases.every(p => p.k && !p.photo && p.text === I18N[lang].phraseSet[p.k])
   && tags.length === DEFAULT_TAGS.length && tags.every(x => x.k && x.name === I18N[lang].tagSet[x.k]);
 /* A key from someone else would send what is spoken to that person's account, so it comes only after a yes */
 function offerKey(e, audios) {
@@ -1195,7 +1296,10 @@ $('copyFile').onchange = async () => {
     for (const g of Array.isArray(d.recordings) ? d.recordings : []) try {
       if (!fits(g.text)) throw 0; sounds.push({id: g.id, text: g.text, blob: fromDataUrl(g.audio)}); g.audio = '';
     } catch (e) { broken++ }
-    const settings = d.settings || {};
+    const settings = d.settings || {}, pictures = new Map(), wanted = [];
+    for (const x of (Array.isArray(d.photos) ? d.photos : []).slice(0, PHRASES_MAX)) if (isText(x?.id) && typeof x.image === 'string' && x.image.length < 1e6) pictures.set(x.id, x.image);
+    /* The photos of the person's own copy come back. In a copy from someone else, only with the phrases that come with them */
+    const askPhoto = (p, x, isNew) => { if (!p.photo && pictures.has(x.photo) && (isNew || d.everything === true)) wanted.push([p, x.photo]) };
     if (I18N[settings.lang] && Object.keys(I18N).includes(settings.lang) && load('lang', null) === null) setLang(settings.lang);
     if (d.everything === true && untouched()) { phrases = []; if (Array.isArray(d.tags)) tags = [] }
     const starterKey = (set, x, list) => typeof x.k === 'string' && Object.keys(set).includes(x.k) && !list.some(y => y.k === x.k) ? {k: x.k} : {};
@@ -1213,12 +1317,12 @@ $('copyFile').onchange = async () => {
       const starter = x.k && Object.values(I18N).some(l => l.phraseSet[x.k] === text);
       let p = phrases.find(y => y.id === x.id) || [...phrases, ...fresh].find(y => y.text === text) || (starter && phrases.find(y => y.k === x.k && y.text === I18N[lang].phraseSet[y.k]));
       if (!p) { p = createPhrase(text, x.tag === undefined ? undefined : tagHere.get(x.tag) || tagOf(x.tag)?.id || ''); if (typeof x.id === 'string' && x.id && x.id !== text) p.id = x.id; Object.assign(p, starterKey(I18N.en.phraseSet, x, [...phrases, ...fresh])); if (p.k) Object.assign(p, cleanIds(x)); fresh.push(p) }
-      phraseHere.set(x.id, p);
+      phraseHere.set(x.id, p); askPhoto(p, x, fresh.includes(p));
       if (p.k && p.k === x.k) for (const [l, id] of Object.entries(cleanIds(x).ids || {})) otherLang.set(id, [p, l]);
     }
     phrases.push(...fresh); trashed = trashed.filter(x => !fresh.some(p => p.id === x.id));
     const oldTrash = new Set();
-    for (const x of Array.isArray(d.trashed) ? d.trashed : []) if (isText(x?.id) && isText(x.text) && x.when <= Date.now() && ![...phrases, ...trashed].some(p => p.id === x.id)) { trashed.push({id: x.id, text: x.text.trim(), tag: tagHere.get(x.tag) || '', when: x.when, ...starterKey(I18N.en.phraseSet, x, [...phrases, ...trashed]), ...cleanIds(x)}); for (const id of idsOf(trashed.at(-1))) oldTrash.add(id) }
+    for (const x of Array.isArray(d.trashed) ? d.trashed : []) if (isText(x?.id) && isText(x.text) && x.when <= Date.now() && ![...phrases, ...trashed].some(p => p.id === x.id)) { trashed.push({id: x.id, text: x.text.trim(), tag: tagHere.get(x.tag) || '', when: x.when, ...starterKey(I18N.en.phraseSet, x, [...phrases, ...trashed]), ...cleanIds(x)}); askPhoto(trashed.at(-1), x, true); for (const id of idsOf(trashed.at(-1))) oldTrash.add(id) }
     if (d.history) {
       /* Copies made before version 21 do not say the language of the history */
       const from = I18N[d.history.lang] ? d.history.lang : lang, said = pickLangs(d.history.other); said[from] = isList(d.history.recent);
@@ -1243,6 +1347,13 @@ $('copyFile').onchange = async () => {
       if (recordings.has(p.id) || !fresh.includes(p)) { clashes.push([p.id, g.text, g.blob]); continue }
       await putRecording(p.id, g.text, g.blob); r++;
     }
+    /* Each one is drawn again, so nothing but a picture comes in */
+    for (const [p, id] of wanted) try { if (!p.photo) p.photo = await putPhoto(await shrinkPhoto(fromDataUrl(pictures.get(id), x => /^image\/(jpeg|png|webp)$/.test(x) ? x : ''))) } catch (e) {}
+    if (wanted.length) { save('trashed', trashed); save('phrases', phrases) }
+    /* What the person already taught here is not replaced */
+    const mineWords = cleanWords(load('words', {})), newWords = d.everything === true ? cleanWords(settings.words) : {};
+    for (const l in newWords) mineWords[l] = [...(mineWords[l] || []), ...newWords[l].filter(x => !(mineWords[l] || []).some(y => wordKey(y[0]) === wordKey(x[0])))].slice(0, WORDS_MAX);
+    if (Object.keys(newWords).length) save('words', mineWords);
     const valid = (k, v) => k === 'rate' ? v >= .6 && v <= 1.6 : k === 'theme' ? [...$(k).options].some(o => o.value === v) : ['size', 'cards'].includes(k) && SIZES.some(x => x[0] === v);
     for (const k of SWITCHES) if (typeof settings[k] === 'boolean' && load(k, null) === null) { save(k, settings[k]); if ($(k)) $(k).checked = settings[k] }
     /* Whoever answers in an emergency must be who the person expects, so a contact that comes in a copy is shown at the end */
@@ -1331,7 +1442,7 @@ $('mail').href = 'mailto:' + MAIL + '?subject=SpeakStill'; $('mailText').textCon
 $('wipe').onclick = () => askTwice($('wipe'), t('confirmWipe'), async () => {
   hush(); stopAlert(); preparing?.abort();
   try {
-    await clearStores('recordings', 'cache', 'usage');
+    await clearStores('recordings', 'cache', 'usage'); await photoStore('readwrite', s => done(s.clear())).catch(() => {});
     for (const k of Object.keys(localStorage)) if (k.startsWith('ss_')) localStorage.removeItem(k);
     window.nativeApp?.wipe(); location.reload();
   } catch (e) { $('wipeStatus').textContent = t('wipeFailed') }
@@ -1355,7 +1466,7 @@ function renderAll() {
   translatePage(); drawLang(); $('lang').value = lang; hideUndo(); drawCall(); setPhase(now.phase, now.text);
   fillTagSelect($('newPhraseTag'), $('newPhraseTag').value || 'talk');
   drawSource(); drawDeviceVoices(); drawExternalVoices(); foldKey(false); setStatus(''); $('copyStatus').textContent = ''; drawRate();
-  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawSub(); drawCopy(); drawCopyButtons(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
+  drawPhrases(); drawRecent(); fitField(); drawInstall(); drawGuide(); drawWords(); drawSub(); drawCopy(); drawCopyButtons(); drawOffer(); $('useKey').hidden = $('replace').hidden = $('keepCopy').hidden = true;
 }
 /* ---------- The app open in two tabs ---------- */
 /* Each tab would save its own list over the one of the other, and a phrase would disappear. So a tab reads again what another one changed.
@@ -1372,6 +1483,7 @@ function catchUp() {
   if (!$('editor').hidden) { drawTags(); drawList() }
   if (!$('sub-call').contains(document.activeElement)) drawHelperFields();
   if (at && document.activeElement?.id !== at) $(at)?.focus({preventScroll: true});
+  readPhotos().catch(() => {});
   readRecordings().then(() => { drawPhrases(); if (!$('editor').hidden && !$('list').contains(document.activeElement)) drawList() }).catch(() => {});
 }
 for (const k of SHARED) seen[k] = stored(k);
@@ -1386,4 +1498,5 @@ $('text').value = load('draft', ''); drawHelperFields();
 renderAll(); openTab('phrases');
 if (newStarters().length && neverEdited()) addStarters(newStarters());
 openDatabase().then(tidy).catch(() => {});
+readPhotos(true).catch(() => {});
 if (window.nativeApp) watchApp(); else if ('serviceWorker' in navigator) watchUpdates();

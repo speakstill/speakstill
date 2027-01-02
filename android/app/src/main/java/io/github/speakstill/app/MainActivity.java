@@ -150,9 +150,10 @@ public class MainActivity extends Activity {
     private boolean pick(ValueCallback<Uri[]> done, WebChromeClient.FileChooserParams p) {
         if (picking != null) picking.onReceiveValue(null);
         picking = done;
-        boolean audio = String.join(",", p.getAcceptTypes()).contains("audio");
+        String types = String.join(",", p.getAcceptTypes());
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-        if (audio) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg"});
+        if (types.contains("image")) i.setType("image/*");
+        if (types.contains("audio")) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg"});
         try { startActivityForResult(i, PICK); return true; }
         catch (ActivityNotFoundException e) { picking = null; return false; }
     }

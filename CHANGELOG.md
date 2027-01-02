@@ -2,6 +2,13 @@
 
 The version is at the end of the settings. A fix raises the last number, something new raises the middle one, and a new way of using the app raises the first.
 
+## 1.0.6
+
+- Photos: a phrase can show a picture in place of the icon. It is made small, loses the place and date that cameras write in the file, stays on the device and goes in the backup.
+- Pronunciation and shortcuts, in the settings: how to say a name or a medicine, or a few letters that stand for a long text. The screen keeps what was written, and only the voice changes.
+- ElevenLabs is retiring its ready-made voices. Who uses one is told in the settings, and a voice that stops working leaves the list, with a clear notice, while the phone speaks.
+- The guide explains how to write by hand with the Google keyboard.
+
 ## 1.0.5
 
 - With the site open in two tabs, saving a phrase in one of them erased the phrase saved in the other. Now each tab follows the changes of the other, in phrases, tags, history and language.

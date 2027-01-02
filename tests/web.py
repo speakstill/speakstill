@@ -52,7 +52,9 @@ if sys.argv[1:] == ['webkit']:
         for tab in ('history', 'settings', 'phrases'): g.tap(f'nav [data-tab={tab}]'); ok('tab ' + tab, g.is_visible('#tab-' + tab))
         g.tap('#show'); ok('shows in full screen', g.is_visible('#stage')); g.tap('#closeBig')
         g.tap('#edit'); g.fill('#newPhrase', 'Minha frase'); g.tap('#add'); g.evaluate("putRecording('x','Som',new Blob(['1'],{type:'audio/wav'}))"); g.reload(); g.wait_for_timeout(1500)
-        ok('phrases and recordings stay after closing', g.evaluate("phrases.some(p=>p.text==='Minha frase')&&recordings.get('x')==='Som'")); ok('no errors', not errors, errors); browser.close()
+        ok('phrases and recordings stay after closing', g.evaluate("phrases.some(p=>p.text==='Minha frase')&&recordings.get('x')==='Som'"))
+        g.evaluate("(async()=>{const c=document.createElement('canvas');c.width=900;c.height=500;c.getContext('2d').fillRect(0,0,900,500);const b=await new Promise(r=>c.toBlob(r));phrases[0].photo=await putPhoto(await shrinkPhoto(b));save('phrases',phrases);saveWords([['pq','porque']])})()"); g.reload(); g.wait_for_timeout(1200)
+        ok('photos stay and words are taught', g.evaluate("document.querySelector('.phrase img.photo')?.naturalWidth===320&&aloud('Pq não?')==='porque não?'")); ok('no errors', not errors, errors); browser.close()
     print('failed:', bad); sys.exit(bool(bad))
 
 with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
@@ -154,7 +156,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     # Settings: a short menu with pages
     g = new(user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'); g.click('nav [data-tab=settings]'); ok('installing comes first', g.evaluate("$('install').getBoundingClientRect().top<document.querySelector('[data-sub=guide]').getBoundingClientRect().top")); g.click('#install'); ok('and shows the steps', g.locator('#installSteps li').count() == 3 and g.is_visible('#installSteps'))
     g.click('#subBack'); g.wait_for_timeout(100)
-    for x in ('guide', 'voice', 'call', 'backup', 'privacy', 'contact'): g.click(f'[data-sub={x}]'); ok('page ' + x, g.is_visible('#sub-' + x) and not g.is_visible('#menu') and bool(g.inner_text('#subTitle'))); g.go_back(); g.wait_for_timeout(80); ok('and back', g.is_visible('#menu'))
+    for x in ('guide', 'voice', 'words', 'call', 'backup', 'privacy', 'contact'): g.click(f'[data-sub={x}]'); ok('page ' + x, g.is_visible('#sub-' + x) and not g.is_visible('#menu') and bool(g.inner_text('#subTitle'))); g.go_back(); g.wait_for_timeout(80); ok('and back', g.is_visible('#menu'))
     g.click('[data-sub=voice]'); g.click('nav [data-tab=phrases]'); g.wait_for_timeout(80); g.click('nav [data-tab=settings]'); ok('the tab opens at the menu', g.is_visible('#menu') and not g.is_visible('#sub-voice'))
     for w in (320, 360, 820):
         for size in ('', 'xlarge'):
@@ -181,6 +183,48 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     old_iphone, facebook = IPHONE, IPHONE.split(' Version')[0] + ' Mobile/15E148 [FBAN/FBIOS]'
     for ua, icons in [(old_iphone, 'share plus check phone'), (IPHONE.replace('Version/18', 'Version/26'), 'dots share plus check phone'), (IPHONE.replace('Version/18', 'Version/27'), 'lines share plus check phone'), (IPHONE.replace('Version/18.0', 'CriOS/140.0'), 'share plus check phone'), (facebook, 'compass')]:
         g = new(user_agent=ua); g.click('#welcomeInstall'); got = g.evaluate("[...document.querySelectorAll('#installSteps use')].map(e=>e.getAttribute('href').slice(3)).join(' ')"); ok('steps: ' + icons, got == icons and g.is_visible('#installSteps') and g.is_visible('#copyAddress') == (ua == facebook), got)
+
+    # Words that the voice says in another way
+    g = new('pt-BR', script=TALK); g.evaluate("openTab('settings');openSub('words')")
+    for a, b in [('Nissin', 'Níssim'), ('pq', 'porque'), ('dr', 'doutor'), ('dr ana', 'doutora Ana'), ('a+b', 'a mais b')]: g.fill('#wordFrom', a); g.fill('#wordTo', b); g.click('#wordAdd')
+    ok('words are listed', g.locator('#wordList .word').count() == 5 and not g.input_value('#wordFrom')); g.evaluate("openTab('phrases')")
+    g.fill('#text', 'PQ o drama do dr Nissin? pq pq. Dr Ana, a+b'); g.click('#speak')
+    ok('the voice says the taught words, and only whole ones', g.evaluate("said.join('')") == 'porque o drama do doutor Níssim? porque porque. doutora Ana, a mais b', g.evaluate('said')); ok('and the screen keeps what was written', g.input_value('#text').startswith('PQ o drama') and g.evaluate('recent[0]').startswith('PQ o drama'))
+    ok('the audio is made again only when what it says changes', g.evaluate("cacheKey('Oi')===[load('extVoice',''),modelNow(),'pt','Oi'].join('|')&&cacheKey('pq')!==(saveWords([['pq','por quê']]),cacheKey('pq'))&&cacheKey('pq|x').split('|').slice(3).join('|')==='pq|x'"))
+    ok('each language has its own words', g.evaluate("(setLang('zh'),saveWords([['小明','晓明']]),aloud('我是小明吗')==='我是晓明吗'&&aloud('pq')==='pq')")); g.evaluate("setLang('pt')")
+    g.evaluate("openTab('settings');openSub('words')"); g.click('#wordList .word button >> nth=1'); ok('a word can be deleted', g.evaluate('wordsNow().length') == 0); g.click('#undo'); ok('and come back', g.evaluate("aloud('pq')") == 'por quê')
+    full = json.loads(g.evaluate("makeCopy(true).then(([f])=>f.text())")); part = g.evaluate("makeCopy(false).then(([f])=>f.text())"); ok('words go only in the private copy', full['settings']['words']['pt'] == [['pq', 'por quê']] and 'por quê' not in part)
+    n = new('pt-BR'); n.evaluate("saveWords([['PQ','porque']])"); restore(n, full); ok('a copy does not replace what was taught here', n.evaluate("JSON.stringify(load('words'))") == '{"pt":[["PQ","porque"]],"zh":[["小明","晓明"]]}', n.evaluate("JSON.stringify(load('words'))"))
+    n = new('pt-BR'); n.evaluate("saveWords([['PQ','porque']])"); restore(n, {'phrases': [], 'everything': True, 'settings': {'words': {'pt': [['x'], ['', 'a'], [1, 2], ['a' * 41, 'b'], ['.*', 'tudo']], '__proto__': [['a', 'b']]}}}); ok('strange words in a copy do no harm', n.evaluate("aloud('abc .* pq')") == 'abc tudo porque')
+
+    # A voice that ElevenLabs retired
+    g = new(script=TALK); g.context.route('https://api.elevenlabs.io/**', lambda r: r.fulfill(status=404, headers=HEADERS, json={'detail': {'status': 'voice_not_found', 'message': 'A voice with the voice_id old was not found.'}}) if r.request.method == 'POST' else r.fulfill(headers=HEADERS, json={'voices': [{'voice_id': 'old', 'name': 'Old', 'category': 'premade'}], 'has_more': False}))
+    g.evaluate("openTab('settings');openSub('voice')"); g.select_option('#source', 'eleven'); g.fill('#apiKey', 'sk_test'); g.click('#connect'); g.wait_for_timeout(300); ok('who uses a ready-made voice is told that it is ending', g.is_visible('#voiceEnding'))
+    g.evaluate("openTab('phrases')"); g.fill('#text', 'Hello'); g.click('#speak'); g.wait_for_timeout(600); ok('the phone speaks when a voice was retired', g.evaluate("said.join('')") == 'Hello' and 'no longer exists' in g.inner_text('#notice'), g.inner_text('#notice'))
+    ok('and the voice leaves, even if the list still has it', g.evaluate("!load('extVoices').length&&!externalReady()")); g.evaluate("end();say('Again')"); ok('the next sentence does not fail first', g.evaluate("said.at(-1)") == 'Again' and not g.inner_text('#notice'))
+    g = new(); g.evaluate("save('extVoices',[{id:'mine',name:'Me',kind:'cloned',own:true,langs:['en']}]);save('extVoice','mine');save('apiKey','sk_test');drawExternalVoices()"); ok('who has a cloned voice is not worried for nothing', g.evaluate("$('voiceEnding').hidden"))
+
+    # Photos
+    g = new(script=TALK); shot = os.path.join(tmp, 'photo.png'); open(shot, 'wb').write(base64.b64decode(g.evaluate("(()=>{const c=document.createElement('canvas');c.width=900;c.height=500;const d=c.getContext('2d');d.fillStyle='red';d.fillRect(0,0,900,500);d.fillStyle='blue';d.fillRect(200,0,500,500);return c.toDataURL().split(',')[1]})()")))
+    first = "phrases.find(p=>p.k==='help')"; img = '#phrases .phrase img.photo'
+    def add_photo(g, f):
+        g.evaluate("setEditing(true);for(const d of document.querySelectorAll('.group'))d.open=true"); g.wait_for_timeout(100)
+        with g.expect_file_chooser() as c: g.click('.card:has([id="p-%s"]) .pair button >> nth=0' % g.evaluate(first + '.id'))
+        c.value.set_files(f); g.wait_for_timeout(500)
+    add_photo(g, shot); g.evaluate('setEditing(false)'); ok('a photo takes the place of the icon', g.locator(img).count() == 1 and g.evaluate("document.querySelector('%s').naturalWidth" % img) == 320)
+    middle = "(()=>{const i=document.querySelector('%s'),c=document.createElement('canvas');c.width=c.height=320;const d=c.getContext('2d');d.drawImage(i,0,0);return [5,160,315].every(x=>{const p=d.getImageData(x,160,1,1).data;return p[2]>200&&p[0]<60})})()" % img
+    ok('and it is the middle of the picture', g.evaluate(middle)); g.click(img.replace(' img.photo', ':has(img)')); ok('the button still speaks', g.evaluate("said.join('')") == 'Help me')
+    g.reload(); g.wait_for_timeout(600); ok('the photo stays after closing', g.locator(img).count() == 1); g.evaluate("setLang('pt')"); ok('and in another language', g.locator(img).count() == 1); g.evaluate("setLang('en')")
+    for cards in ('', 'large', 'xlarge'):
+        for w in (320, 390): g.set_viewport_size({'width': w, 'height': 780}); g.evaluate(f"save('cards','{cards}');drawPhrases()"); ok(f'photos fit {cards} {w}', g.evaluate("document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.phrase')].every(b=>b.scrollWidth<=b.clientWidth+1)"))
+    g.evaluate("save('simple',true);drawPhrases()"); ok('photos in the simple screen', g.locator('#simplePhrases img.photo').count() == 1); g.evaluate("save('simple',false);save('cards','');drawPhrases()")
+    copy = json.loads(g.evaluate("makeCopy(true).then(([f])=>f.text())")); ok('the copy has the photo', len(copy['photos']) == 1 and copy['photos'][0]['image'].startswith('data:image/jpeg'))
+    n = new(); restore(n, copy); ok('and brings it back', n.locator(img).count() == 1 and n.evaluate(first + "?.photo!==undefined")); n = new(); copy['everything'] = False; restore(n, copy); ok('a copy from someone else does not put photos on phrases that were here', n.locator(img).count() == 0)
+    copy['everything'] = True; copy['photos'][0]['image'] = 'data:image/svg+xml;base64,' + base64.b64encode(b'<svg xmlns="http://www.w3.org/2000/svg"><script>window.hacked=1</script></svg>').decode(); n = new(); restore(n, copy); ok('only real pictures come in a copy', n.locator(img).count() == 0 and n.evaluate("!window.hacked&&phrases.length>0"))
+    broken = os.path.join(tmp, 'broken.jpg'); open(broken, 'wb').write(b'not a picture'); n = new(); add_photo(n, broken); ok('a broken picture is explained', 'could not be opened' in n.inner_text('#notice') and not n.evaluate(first + '.photo'))
+    g.evaluate("setEditing(true);for(const d of document.querySelectorAll('.group'))d.open=true"); g.click('button:has-text("Remove photo")'); ok('a photo can be removed', not g.evaluate(first + '.photo')); g.click('#undo'); ok('and come back', bool(g.evaluate(first + '.photo')))
+    g.click('button:has-text("Remove photo")'); g.reload(); g.wait_for_timeout(600); ok('a removed photo is erased from the device', g.evaluate("photoStore('readonly',s=>done(s.count()))") == 0)
+    add_photo(g, shot); g.evaluate("setEditing(false);openTab('settings');openSub('privacy')"); g.click('#wipe'); g.wait_for_timeout(1100); g.click('#wipe'); g.wait_for_timeout(800); ok('erasing everything erases the photos', g.evaluate("photoStore('readonly',s=>done(s.count()))") == 0 and g.locator(img).count() == 0)
 
     # First visit
     g = new(); ok('explains itself on the first visit', g.is_visible('#welcome') and not g.is_visible('#welcomeInstall')); g.click('#gotIt'); g.reload(); g.wait_for_timeout(300); ok('and only once', not g.is_visible('#welcome'))
