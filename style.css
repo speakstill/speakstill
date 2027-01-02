@@ -98,7 +98,6 @@ details[open]>summary::before{content:'▾'}
 .group>summary{padding:6px 12px;min-height:54px;font-size:1.05rem}
 .group>summary small{margin-left:auto;font-weight:600;color:var(--mut)}
 .group>.stack{padding:0 8px 8px}
-.tag .row{grid-template-columns:repeat(3,1fr)}
 #edit{border-style:dashed;border-color:var(--mut);color:var(--mut)}
 .filters button[aria-pressed="true"]{background:var(--ac);border-color:var(--ac);color:var(--on)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));gap:9px}
@@ -116,6 +115,14 @@ details[open]>summary::before{content:'▾'}
 [data-color="gray"]{border-color:var(--gray);background:var(--gray-f)}
 
 .phrase .mic{margin-left:auto;font-size:1rem}
+/* A photo in the place of the icon. It never takes the tap nor opens the menu of pictures of the phone */
+.photo{width:3.2rem;height:3.2rem;object-fit:cover;border-radius:10px;flex:none;pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.grid.large .photo{width:5.5rem;height:5.5rem}
+.grid.xlarge .photo{width:6.5rem;height:6.5rem;border-radius:14px}
+.giant .photo{width:auto;height:clamp(3rem,9vh,7rem);aspect-ratio:1}
+.pair .photo{width:2.2rem;height:2.2rem;border-radius:8px;margin-right:8px;vertical-align:middle}
+.word{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px;gap:6px;align-items:center;overflow-wrap:anywhere}
+.word button{padding:6px}
 
 /* Call for help: whoever is ringing needs to hit these at once */
 .helper{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:7px}
@@ -152,7 +159,7 @@ details[open]>summary::before{content:'▾'}
 /* Editing and history */
 .stack{display:flex;flex-direction:column;gap:10px}
 .card{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:9px}
-.row{display:grid;grid-template-columns:1fr 1fr 2fr 1fr;gap:6px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .row button{padding:4px}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 56px;gap:6px}
 .item button{padding:6px}

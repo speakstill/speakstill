@@ -24,6 +24,8 @@ No account, no ads, no cost. [Questions and answers](https://speakstill.vercel.a
 - Suggests saved phrases and past sentences while typing, to save taps.
 - Has an optional simple screen, with a few very large buttons and Yes and No always in view.
 - Groups phrases by tags with colors and icons, all editable.
+- Shows your own photos on the phrase buttons.
+- Learns how to say names and medicines, and turns a few letters into a long sentence.
 - Rings a loud alert to call someone, until somebody stops it.
 - Shows a phrase in full screen, and flips it for the person in front.
 - Plays real recordings: an old voice message can become a button.
@@ -48,7 +50,7 @@ It needs Android 8 or newer. It keeps its own data, so save a backup on the site
 
 ## Privacy
 
-Phrases, recordings and the ElevenLabs key stay on the device. What people write and say never passes through us. The official site counts how many times it is opened, without cookies, and anyone can turn that off in **Settings**. Only if you connect ElevenLabs, the text to be spoken is sent to them. Once a day, the Android app reads the number of the newest version from GitHub.
+Phrases, photos, recordings and the ElevenLabs key stay on the device. What people write and say never passes through us. The official site counts how many times it is opened, without cookies, and anyone can turn that off in **Settings**. Only if you connect ElevenLabs, the text to be spoken is sent to them. Once a day, the Android app reads the number of the newest version from GitHub.
 
 ## Limits
 
@@ -56,7 +58,7 @@ Phrases, recordings and the ElevenLabs key stay on the device. What people write
 - The site cannot raise the phone's volume. The Android app can, for the call button only.
 - On an iPhone or iPad, it needs iOS 15.4 or newer.
 - It has been tested mostly in automated browsers. Reports from real phones are very welcome.
-- The Spanish, French, German, Russian and Indonesian translations have not been reviewed by native speakers yet. The app says so on the screen. A native speaker reviewed the main phrases in Chinese.
+- The Spanish, French, German and Russian translations have not been reviewed by native speakers yet. The app says so on the screen. Native speakers reviewed the Indonesian one and the main phrases in Chinese, except for the texts added after that.
 
 ## Help the project
 
